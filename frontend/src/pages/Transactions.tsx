@@ -350,11 +350,11 @@ export function Transactions() {
           </select>
         </div>
 
-        {/* Linha de Atalhos Rápidos de Exibição e Agrupamento (Desktop) */}
-        <div className="hidden md:flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#ede7dc]">
-          <div className="flex items-center gap-6">
+        {/* Linha de Atalhos Rápidos de Exibição e Agrupamento */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#ede7dc]">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
             {/* Status Rápido */}
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64756a]">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#64756a]">
               <span>Status:</span>
               {(
                 [
@@ -383,7 +383,7 @@ export function Transactions() {
             </div>
 
             {/* Agrupamento */}
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#64756a]">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#64756a]">
               <span>Exibir:</span>
               {(
                 [
@@ -585,10 +585,25 @@ export function Transactions() {
               </p>
             </div>
           ) : (
-            transactions.map((t) => {
-              const isIncome = t.type === "income";
-              return (
-                <div key={t.id} className="p-4 space-y-3 bg-white">
+            groupedTransactions.map(([group, groupItems]) => (
+              <Fragment key={group}>
+                {groupMode !== "list" && (
+                  <div className="px-4 py-2.5 bg-[#f4efe6]/70 text-xs font-bold uppercase tracking-wider text-[#1b2920] flex items-center gap-2">
+                    {groupMode === "card" ? (
+                      <CreditCard className="w-3.5 h-3.5 text-[#236344]" />
+                    ) : (
+                      <Layers className="w-3.5 h-3.5 text-[#236344]" />
+                    )}
+                    <span>{displayName(group)}</span>
+                    <span className="text-[#64756a] normal-case font-medium">
+                      ({groupItems.length} {groupItems.length === 1 ? "lançamento" : "lançamentos"})
+                    </span>
+                  </div>
+                )}
+                {groupItems.map((t) => {
+                  const isIncome = t.type === "income";
+                  return (
+                    <div key={t.id} className="p-4 space-y-3 bg-white">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h4 className="text-sm font-bold text-[#1b2920] leading-tight">
@@ -664,8 +679,10 @@ export function Transactions() {
                     </div>
                   </div>
                 </div>
-              );
-            })
+                  );
+                })}
+              </Fragment>
+            ))
           )}
         </div>
 
@@ -789,6 +806,34 @@ export function Transactions() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
+                  Exibir
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      ["list", "Lista"],
+                      ["card", "Por Cartão"],
+                      ["category", "Por Categoria"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setGroupMode(val)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        groupMode === val
+                          ? "bg-[#152e22] text-white shadow-xs"
+                          : "bg-[#f4efe6] text-[#64756a] hover:bg-[#ede5d8]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
