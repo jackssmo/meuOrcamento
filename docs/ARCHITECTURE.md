@@ -11,7 +11,7 @@ React + Vite + Tailwind
           |
 Express + TypeScript
           |
-      MySQL
+      PostgreSQL
 ```
 
 ## Frontend
@@ -34,7 +34,7 @@ O `Dashboard` coordena o período selecionado, transações, resumo, relatórios
 O backend está em `backend/` e segue o fluxo:
 
 ```text
-Route -> Controller -> Service -> Repository -> MySQL
+Route -> Controller -> Service -> Repository -> PostgreSQL
 ```
 
 - **Route:** registra endpoints e middleware.

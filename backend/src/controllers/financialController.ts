@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import db from '../config/db';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { RowDataPacket, ResultSetHeader } from 'mysql2';
+import type { QueryResultRow } from 'pg';
 import { financialSchemas, FinancialResource } from '../validators/financial.schema';
 
 type Resource = 'cards' | 'accounts' | 'categories' | 'budgets' | 'goals';
@@ -53,21 +53,21 @@ export class FinancialController {
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
 
     if (resource === 'cards') {
-      const [rows] = await db.execute<RowDataPacket[]>(
+      const { rows } = await db.query<QueryResultRow>(
         `SELECT 
            c.id,
            c.user_id,
            c.name,
            CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
            c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND (t.is_paid IS FALSE OR t.is_paid = 0) THEN t.amount ELSE 0 END), 0) AS used_limit
+           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
          FROM cards c
          LEFT JOIN transactions t 
            ON t.user_id = c.user_id 
            AND t.card = c.name 
            AND t.type = 'expense' 
-           AND (t.is_paid IS FALSE OR t.is_paid = 0)
-         WHERE c.user_id = ?
+           AND t.is_paid IS NOT TRUE
+         WHERE c.user_id = $1
          GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at
          ORDER BY c.id DESC`,
         [userId],
@@ -86,8 +86,8 @@ export class FinancialController {
     }
 
     const { table } = resourceConfig[resource];
-    const [rows] = await db.execute<RowDataPacket[]>(
-      `SELECT * FROM ${table} WHERE user_id = ? ORDER BY id DESC`,
+    const { rows } = await db.query<QueryResultRow>(
+      `SELECT * FROM ${table} WHERE user_id = $1 ORDER BY id DESC`,
       [userId],
     );
     return res.status(200).json(rows);
@@ -105,30 +105,32 @@ export class FinancialController {
     }
 
     const values = config.columns.map((column) => body[column] ?? null);
-    const placeholders = config.columns.map(() => '?').join(', ');
-    const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO ${config.table} (user_id, ${config.columns.join(', ')}) VALUES (?, ${placeholders})`,
+    const placeholders = config.columns.map((_, index) => `$${index + 2}`).join(', ');
+    const { rows: insertedRows } = await db.query<{ id: number }>(
+      `INSERT INTO ${config.table} (user_id, ${config.columns.join(', ')}) VALUES ($1, ${placeholders}) RETURNING id`,
       [userId, ...values],
     );
+    const inserted = insertedRows[0];
+    if (!inserted) throw new Error('O banco não retornou o ID do registro criado.');
 
     if (resource === 'cards') {
-      const [rows] = await db.execute<RowDataPacket[]>(
+      const { rows } = await db.query<QueryResultRow>(
         `SELECT 
            c.id,
            c.user_id,
            c.name,
            CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
            c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND (t.is_paid IS FALSE OR t.is_paid = 0) THEN t.amount ELSE 0 END), 0) AS used_limit
+           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
          FROM cards c
          LEFT JOIN transactions t 
            ON t.user_id = c.user_id 
            AND t.card = c.name 
            AND t.type = 'expense' 
-           AND (t.is_paid IS FALSE OR t.is_paid = 0)
-         WHERE c.id = ? AND c.user_id = ?
+           AND t.is_paid IS NOT TRUE
+         WHERE c.id = $1 AND c.user_id = $2
          GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at`,
-        [result.insertId, userId],
+        [inserted.id, userId],
       );
       const row = rows[0];
       if (row) {
@@ -143,9 +145,9 @@ export class FinancialController {
       }
     }
 
-    const [rows] = await db.execute<RowDataPacket[]>(
-      `SELECT * FROM ${config.table} WHERE id = ? AND user_id = ?`,
-      [result.insertId, userId],
+    const { rows } = await db.query<QueryResultRow>(
+      `SELECT * FROM ${config.table} WHERE id = $1 AND user_id = $2`,
+      [inserted.id, userId],
     );
     return res.status(201).json(rows[0]);
   }
@@ -161,40 +163,41 @@ export class FinancialController {
     if (assignments.length === 0) return res.status(400).json({ error: 'Nenhum campo para atualizar.' });
     let previousCardName: string | null = null;
     if (resource === 'cards' && assignments.includes('name')) {
-      const [cardRows] = await db.execute<RowDataPacket[]>(
-        'SELECT name FROM cards WHERE id = ? AND user_id = ?',
+      const { rows: cardRows } = await db.query<QueryResultRow>(
+        'SELECT name FROM cards WHERE id = $1 AND user_id = $2',
         [id, userId],
       );
       previousCardName = cardRows[0]?.name ?? null;
     }
     const values = assignments.map((column) => body[column]) as (string | number | null)[];
-    const [result] = await db.query<ResultSetHeader>(
-      `UPDATE ${config.table} SET ${assignments.map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND user_id = ?`,
+    const assignmentSql = assignments.map((column, index) => `${column} = $${index + 1}`).join(', ');
+    const result = await db.query(
+      `UPDATE ${config.table} SET ${assignmentSql} WHERE id = $${values.length + 1} AND user_id = $${values.length + 2}`,
       [...values, id, userId],
     );
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Registro não encontrado.' });
+    if ((result.rowCount ?? 0) === 0) return res.status(404).json({ error: 'Registro não encontrado.' });
     if (resource === 'cards' && previousCardName !== null && body.name !== previousCardName) {
-      await db.execute(
-        'UPDATE transactions SET card = ? WHERE user_id = ? AND card = ?',
+      await db.query(
+        'UPDATE transactions SET card = $1 WHERE user_id = $2 AND card = $3',
         [body.name as string, userId, previousCardName],
       );
     }
     if (resource === 'cards') {
-      const [rows] = await db.execute<RowDataPacket[]>(
+      const { rows } = await db.query<QueryResultRow>(
         `SELECT 
            c.id,
            c.user_id,
            c.name,
            CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
            c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND (t.is_paid IS FALSE OR t.is_paid = 0) THEN t.amount ELSE 0 END), 0) AS used_limit
+           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
          FROM cards c
          LEFT JOIN transactions t 
            ON t.user_id = c.user_id 
            AND t.card = c.name 
            AND t.type = 'expense' 
-           AND (t.is_paid IS FALSE OR t.is_paid = 0)
-         WHERE c.id = ? AND c.user_id = ?
+           AND t.is_paid IS NOT TRUE
+         WHERE c.id = $1 AND c.user_id = $2
          GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at`,
         [id, userId],
       );
@@ -220,11 +223,11 @@ export class FinancialController {
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID inválido.' });
     const { table } = resourceConfig[resource];
-    const [result] = await db.execute<ResultSetHeader>(
-      `DELETE FROM ${table} WHERE id = ? AND user_id = ?`,
+    const result = await db.query(
+      `DELETE FROM ${table} WHERE id = $1 AND user_id = $2`,
       [id, userId],
     );
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Registro não encontrado.' });
+    if ((result.rowCount ?? 0) === 0) return res.status(404).json({ error: 'Registro não encontrado.' });
     return res.status(204).send();
   }
 
@@ -237,11 +240,11 @@ export class FinancialController {
       return res.status(400).json({ error: 'Informe um ano válido.' });
     }
     if (!req.query.month) {
-      const [monthlyRows] = await db.execute<RowDataPacket[]>(
-        `SELECT MONTH(date) AS month, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
+      const { rows: monthlyRows } = await db.query<QueryResultRow>(
+        `SELECT EXTRACT(MONTH FROM date)::int AS month, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
           SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense
-         FROM transactions WHERE user_id = ? AND YEAR(date) = ?
-         GROUP BY MONTH(date) ORDER BY month`,
+         FROM transactions WHERE user_id = $1 AND EXTRACT(YEAR FROM date) = $2
+         GROUP BY EXTRACT(MONTH FROM date) ORDER BY month`,
         [userId, year],
       );
       return res.status(200).json({ monthly: monthlyRows });
@@ -249,28 +252,28 @@ export class FinancialController {
     if (!Number.isInteger(month) || month < 1 || month > 12) {
       return res.status(400).json({ error: 'Informe um mês válido.' });
     }
-    const [categoryRows] = await db.execute<RowDataPacket[]>(
+    const { rows: categoryRows } = await db.query<QueryResultRow>(
       `SELECT category, type, SUM(amount) AS total
        FROM transactions
-       WHERE user_id = ? AND MONTH(date) = ? AND YEAR(date) = ?
+       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3
        GROUP BY category, type ORDER BY total DESC`,
       [userId, month, year],
     );
-    const [dailyRows] = await db.execute<RowDataPacket[]>(
+    const { rows: dailyRows } = await db.query<QueryResultRow>(
       `SELECT DATE(date) AS date, type, SUM(amount) AS total
        FROM transactions
-       WHERE user_id = ? AND MONTH(date) = ? AND YEAR(date) = ?
+       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3
        GROUP BY DATE(date), type ORDER BY date`,
       [userId, month, year],
     );
-    const [cardRows] = await db.execute<RowDataPacket[]>(
+    const { rows: cardRows } = await db.query<QueryResultRow>(
       `SELECT 
          COALESCE(NULLIF(TRIM(card), ''), 'Sem cartão') AS card, 
          SUM(amount) AS total,
-         SUM(CASE WHEN is_paid = 1 THEN amount ELSE 0 END) AS paid_total,
-         SUM(CASE WHEN is_paid = 0 OR is_paid IS NULL THEN amount ELSE 0 END) AS unpaid_total
+         SUM(CASE WHEN is_paid IS TRUE THEN amount ELSE 0 END) AS paid_total,
+         SUM(CASE WHEN is_paid IS NOT TRUE THEN amount ELSE 0 END) AS unpaid_total
        FROM transactions
-       WHERE user_id = ? AND MONTH(date) = ? AND YEAR(date) = ? AND type = 'expense'
+       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3 AND type = 'expense'
          AND NULLIF(TRIM(card), '') IS NOT NULL
        GROUP BY COALESCE(NULLIF(TRIM(card), ''), 'Sem cartão')
        ORDER BY total DESC`,
@@ -303,22 +306,23 @@ export class FinancialController {
     }
 
     // Garante que o cartão pertence ao usuário
-    const [cardRows] = await db.execute<RowDataPacket[]>(
-      'SELECT id, name FROM cards WHERE id = ? AND user_id = ? LIMIT 1',
+    const { rows: cardRows } = await db.query<QueryResultRow>(
+      'SELECT id, name FROM cards WHERE id = $1 AND user_id = $2 LIMIT 1',
       [cardId, userId],
     );
-    if (cardRows.length === 0) {
+    const card = cardRows[0];
+    if (!card) {
       return res.status(404).json({ error: 'Cartão não encontrado.' });
     }
-    const cardName = cardRows[0].name as string;
+    const cardName = card.name as string;
 
     // Conta quantas despesas serão afetadas
-    const [countRows] = await db.execute<RowDataPacket[]>(
+    const { rows: countRows } = await db.query<QueryResultRow>(
       `SELECT COUNT(*) AS total, SUM(amount) AS total_amount
        FROM transactions
-       WHERE user_id = ? AND card = ? AND type = 'expense'
-         AND MONTH(date) = ? AND YEAR(date) = ?
-         AND (is_paid = 0 OR is_paid IS NULL)`,
+       WHERE user_id = $1 AND card = $2 AND type = 'expense'
+         AND EXTRACT(MONTH FROM date) = $3 AND EXTRACT(YEAR FROM date) = $4
+         AND is_paid IS NOT TRUE`,
       [userId, cardName, month, year],
     );
     const count = Number(countRows[0]?.total ?? 0);
@@ -333,18 +337,18 @@ export class FinancialController {
     }
 
     // Marca todas como pagas
-    const [result] = await db.execute<ResultSetHeader>(
+    const result = await db.query(
       `UPDATE transactions
        SET is_paid = TRUE
-       WHERE user_id = ? AND card = ? AND type = 'expense'
-         AND MONTH(date) = ? AND YEAR(date) = ?
-         AND (is_paid = 0 OR is_paid IS NULL)`,
+       WHERE user_id = $1 AND card = $2 AND type = 'expense'
+         AND EXTRACT(MONTH FROM date) = $3 AND EXTRACT(YEAR FROM date) = $4
+         AND is_paid IS NOT TRUE`,
       [userId, cardName, month, year],
     );
 
     return res.status(200).json({
       message: `Fatura de "${cardName}" (${month}/${year}) paga com sucesso!`,
-      updated: result.affectedRows,
+      updated: result.rowCount ?? 0,
       totalAmount,
     });
   }

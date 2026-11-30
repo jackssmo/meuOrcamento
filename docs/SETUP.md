@@ -4,7 +4,7 @@
 
 - Node.js compatível com o projeto;
 - npm;
-- MySQL 8 ou compatível;
+- PostgreSQL 14 ou compatível;
 - Git.
 
 ## 1. Instalar dependências
@@ -27,7 +27,8 @@ Crie `backend/.env`:
 PORT=3000
 FRONTEND_URL=http://localhost:5173
 DB_HOST=localhost
-DB_USER=root
+DB_PORT=5433
+DB_USER=postgres
 DB_PASSWORD=sua_senha
 DB_NAME=meu_orcamento
 JWT_SECRET=uma_chave_longa_e_secreta
@@ -35,13 +36,20 @@ JWT_SECRET=uma_chave_longa_e_secreta
 
 Nunca publique o `.env` nem use a chave JWT de desenvolvimento em produção.
 
-Crie o banco no MySQL:
+Também é possível configurar a conexão com uma URL:
 
-```sql
-CREATE DATABASE meu_orcamento
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+```env
+DATABASE_URL=postgres://usuario:senha@host:5432/meu_orcamento
 ```
+
+Para conexões TLS que validam o certificado (como no Aiven), configure
+`DB_SSL_CA` com o caminho local para o certificado CA (`ca.pem`). Se usar
+`DATABASE_URL`, adicione `?sslmode=require`; a aplicação exige o certificado CA
+quando SSL está habilitado e valida o servidor (`rejectUnauthorized: true`).
+Mantenha esse arquivo fora do controle de versão.
+
+Para executar um PostgreSQL local com Docker Compose, use `docker compose up -d db`;
+ele ficará disponível em `localhost:5433`.
 
 Execute as migrations:
 

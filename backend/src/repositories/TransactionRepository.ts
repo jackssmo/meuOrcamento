@@ -1,11 +1,11 @@
 import db from '../config/db';
 import { Transaction } from '../models/Transaction';
-import { ResultSetHeader, RowDataPacket } from 'mysql2';
+import type { QueryResultRow } from 'pg';
 
 export class TransactionRepository {
   async cardBelongsToUser(userId: number, cardName: string): Promise<boolean> {
-    const [rows] = await db.execute<RowDataPacket[]>(
-      'SELECT id FROM cards WHERE user_id = ? AND name = ? LIMIT 1',
+    const { rows } = await db.query<QueryResultRow>(
+      'SELECT id FROM cards WHERE user_id = $1 AND name = $2 LIMIT 1',
       [userId, cardName],
     );
     return rows.length > 0;
@@ -19,45 +19,44 @@ export class TransactionRepository {
       transaction.recurrence_end_date ?? null, transaction.account_id ?? null,
       transaction.installment_group_id ?? null,
       transaction.card ?? null,
-      transaction.is_paid ? 1 : 0,
+      transaction.is_paid ?? false,
     ];
   }
-  
+
   async create(transaction: Transaction): Promise<Transaction> {
     const query = `
       INSERT INTO transactions
         (user_id, description, amount, type, category, date, is_fixed, installments, installment_number, recurrence_end_date, account_id, installment_group_id, card, is_paid)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      RETURNING id
     `;
-    
-    const values = this.toValues(transaction);
-
-    const [result] = await db.execute<ResultSetHeader>(query, values);
-
-    return {
-      id: result.insertId,
-      ...transaction
-    };
+    const { rows } = await db.query<{ id: number }>(query, this.toValues(transaction));
+    const row = rows[0];
+    if (!row) throw new Error('O banco não retornou o ID da transação criada.');
+    return { ...transaction, id: row.id };
   }
 
   async createMany(transactions: Transaction[]): Promise<Transaction[]> {
-    const connection = await db.getConnection();
+    const connection = await db.connect();
     try {
-      await connection.beginTransaction();
+      await connection.query('BEGIN');
       const query = `
         INSERT INTO transactions
           (user_id, description, amount, type, category, date, is_fixed, installments, installment_number, recurrence_end_date, account_id, installment_group_id, card, is_paid)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        RETURNING id
       `;
       const created: Transaction[] = [];
       for (const transaction of transactions) {
-        const [result] = await connection.execute<ResultSetHeader>(query, this.toValues(transaction));
-        created.push({ id: result.insertId, ...transaction });
+        const { rows } = await connection.query<{ id: number }>(query, this.toValues(transaction));
+        const row = rows[0];
+        if (!row) throw new Error('O banco não retornou o ID da transação criada.');
+        created.push({ ...transaction, id: row.id });
       }
-      await connection.commit();
+      await connection.query('COMMIT');
       return created;
     } catch (error) {
-      await connection.rollback();
+      await connection.query('ROLLBACK');
       throw error;
     } finally {
       connection.release();
@@ -70,102 +69,100 @@ export class TransactionRepository {
     sort?: 'date' | 'recent'; onlyFirstInstallment?: boolean;
     page: number; pageSize: number;
   }): Promise<{ rows: Transaction[]; total: number }> {
-    const filters = ['user_id = ?'];
+    const filters = ['user_id = $1'];
     const values: (number | string)[] = [userId];
     if (options.month !== undefined && options.year !== undefined) {
-      filters.push('MONTH(date) = ?', 'YEAR(date) = ?');
       values.push(options.month, options.year);
+      filters.push(`EXTRACT(MONTH FROM date) = $${values.length - 1}`, `EXTRACT(YEAR FROM date) = $${values.length}`);
     }
     if (options.search) {
-      filters.push("(description LIKE ? OR category LIKE ? OR card LIKE ? OR REPLACE(card, '_', ' ') LIKE ?)");
-      values.push(
-        `%${options.search}%`,
-        `%${options.search}%`,
-        `%${options.search}%`,
-        `%${options.search}%`,
-      );
+      const search = `%${options.search}%`;
+      values.push(search, search, search, search);
+      const first = values.length - 3;
+      filters.push(`(description ILIKE $${first} OR category ILIKE $${first + 1} OR card ILIKE $${first + 2} OR REPLACE(card, '_', ' ') ILIKE $${first + 3})`);
     }
     if (options.category) {
-      filters.push('category = ?');
       values.push(options.category);
+      filters.push(`category = $${values.length}`);
     }
     if (options.card) {
-      filters.push('card = ?');
       values.push(options.card);
+      filters.push(`card = $${values.length}`);
     }
     if (options.type) {
-      filters.push('type = ?');
       values.push(options.type);
+      filters.push(`type = $${values.length}`);
     }
     if (options.status === 'paid') {
-      filters.push('is_paid = 1');
+      filters.push('is_paid IS TRUE');
     } else if (options.status === 'pending') {
-      filters.push("type = 'expense' AND (is_paid = 0 OR is_paid IS NULL)");
+      filters.push("type = 'expense' AND is_paid IS NOT TRUE");
     }
     if (options.onlyFirstInstallment) {
-      filters.push('(type = \'income\' OR installment_number = 1 OR installment_number IS NULL)');
+      filters.push("(type = 'income' OR installment_number = 1 OR installment_number IS NULL)");
     }
     const where = filters.join(' AND ');
     const offset = (options.page - 1) * options.pageSize;
     const orderBy = options.sort === 'recent'
       ? 'created_at DESC, id DESC'
       : options.group === 'card'
-        ? 'CASE WHEN card IS NULL OR card = \'\' THEN 1 ELSE 0 END, card ASC, date DESC, id DESC'
+        ? "CASE WHEN card IS NULL OR card = '' THEN 1 ELSE 0 END, card ASC, date DESC, id DESC"
         : options.group === 'category'
           ? 'category ASC, date DESC, id DESC'
           : 'date DESC, id DESC';
-    const [rows] = await db.execute<RowDataPacket[]>(
-      `SELECT * FROM transactions WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-      [...values, options.pageSize, offset],
+    const paginationValues = [...values, options.pageSize, offset];
+    const { rows } = await db.query<QueryResultRow>(
+      `SELECT * FROM transactions WHERE ${where} ORDER BY ${orderBy} LIMIT $${paginationValues.length - 1} OFFSET $${paginationValues.length}`,
+      paginationValues,
     );
-    const [countRows] = await db.execute<RowDataPacket[]>(
+    const { rows: countRows } = await db.query<QueryResultRow>(
       `SELECT COUNT(*) AS total FROM transactions WHERE ${where}`, values,
     );
-    const transactions = rows.map((r) => ({
-      ...r,
-      is_paid: Boolean(r.is_paid),
+    const transactions = rows.map((row) => ({
+      ...row,
+      is_paid: Boolean(row.is_paid),
     })) as Transaction[];
     return { rows: transactions, total: Number(countRows[0]?.total ?? 0) };
   }
 
   async findById(id: number): Promise<Transaction | null> {
-    const query = 'SELECT * FROM transactions WHERE id = ?';
-    const [rows] = await db.execute<RowDataPacket[]>(query, [id]);
-    
-    if (rows.length === 0) return null;
+    const { rows } = await db.query<QueryResultRow>(
+      'SELECT * FROM transactions WHERE id = $1',
+      [id],
+    );
+    const row = rows[0];
+    if (!row) return null;
     return {
-      ...rows[0],
-      is_paid: Boolean(rows[0].is_paid),
+      ...row,
+      is_paid: Boolean(row.is_paid),
     } as Transaction;
   }
 
   async update(id: number, transaction: Transaction): Promise<void> {
-    const query = `
-      UPDATE transactions 
-      SET description = ?, amount = ?, type = ?, category = ?, date = ?, card = ?, is_paid = ?
-      WHERE id = ? AND user_id = ?
-    `;
-    const values = [
-      transaction.description,
-      transaction.amount,
-      transaction.type,
-      transaction.category,
-      transaction.date,
-      transaction.card ?? null,
-      transaction.is_paid ? 1 : 0,
-      id,
-      transaction.user_id
-    ];
-
-    await db.execute(query, values);
+    await db.query(
+      `UPDATE transactions
+       SET description = $1, amount = $2, type = $3, category = $4, date = $5, card = $6, is_paid = $7
+       WHERE id = $8 AND user_id = $9`,
+      [
+        transaction.description,
+        transaction.amount,
+        transaction.type,
+        transaction.category,
+        transaction.date,
+        transaction.card ?? null,
+        transaction.is_paid ?? false,
+        id,
+        transaction.user_id,
+      ],
+    );
   }
 
   async updatePaymentStatus(id: number, userId: number, isPaid: boolean): Promise<boolean> {
-    const [result] = await db.execute<ResultSetHeader>(
-      'UPDATE transactions SET is_paid = ? WHERE id = ? AND user_id = ?',
-      [isPaid ? 1 : 0, id, userId],
+    const result = await db.query(
+      'UPDATE transactions SET is_paid = $1 WHERE id = $2 AND user_id = $3',
+      [isPaid, id, userId],
     );
-    return result.affectedRows > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 
   async updateInstallmentSeries(
@@ -181,30 +178,30 @@ export class TransactionRepository {
     const baseDescription = transaction.description.replace(/\s\(\d+\/\d+\)$/, '');
     const query = `
       UPDATE transactions
-      SET description = CONCAT(?, ' (', installment_number, '/', installments, ')'),
-          amount = ?,
-          type = ?,
-          category = ?,
-          card = ?,
-          date = DATE(TIMESTAMPADD(MONTH, installment_number - ?, ?)),
-          is_paid = CASE WHEN installment_number = ? THEN ? ELSE is_paid END
-      WHERE user_id = ?
+      SET description = $1 || ' (' || installment_number::text || '/' || installments::text || ')',
+          amount = $2,
+          type = $3,
+          category = $4,
+          card = $5,
+          date = ($7::date + ((installment_number - $6) * INTERVAL '1 month'))::date,
+          is_paid = CASE WHEN installment_number = $8 THEN $9 ELSE is_paid END
+      WHERE user_id = $10
         AND type = 'expense'
-        AND is_fixed = 0
-        AND installments = ?
-        AND installment_number >= ?
+        AND is_fixed IS FALSE
+        AND installments = $11
+        AND installment_number >= $12
         AND (
-          (? IS NOT NULL AND installment_group_id = ?)
+          ($13::varchar IS NOT NULL AND installment_group_id = $14)
           OR (
-            ? IS NULL
-            AND description LIKE ?
-            AND category = ?
-            AND amount = ?
+            $15::varchar IS NULL
+            AND description ILIKE $16
+            AND category = $17
+            AND amount = $18
           )
         )
     `;
 
-    await db.execute(query, [
+    await db.query(query, [
       baseDescription,
       transaction.amount,
       transaction.type,
@@ -213,7 +210,7 @@ export class TransactionRepository {
       installmentNumber,
       transaction.date,
       installmentNumber,
-      transaction.is_paid ? 1 : 0,
+      transaction.is_paid ?? false,
       transaction.user_id,
       totalInstallments,
       installmentNumber,
@@ -227,36 +224,36 @@ export class TransactionRepository {
   }
 
   async delete(id: number, userId: number): Promise<void> {
-    const query = 'DELETE FROM transactions WHERE id = ? AND user_id = ?';
-    await db.execute(query, [id, userId]);
+    await db.query('DELETE FROM transactions WHERE id = $1 AND user_id = $2', [id, userId]);
   }
 
   async deleteInstallmentSeries(userId: number, transaction: Transaction): Promise<void> {
     const baseDescription = transaction.description.replace(/\s\(\d+\/\d+\)$/, '');
-    await db.execute(
+    const installments = transaction.installments ?? 1;
+    await db.query(
       `DELETE FROM transactions
-       WHERE user_id = ?
+       WHERE user_id = $1
          AND type = 'expense'
-         AND is_fixed = 0
-          AND installments = ?
-          AND (
-            (? IS NOT NULL AND installment_group_id = ?)
-            OR (
-              ? IS NULL
-              AND category = ?
-              AND amount = ?
-              AND description LIKE ?
-            )
-          )`,
+         AND is_fixed IS FALSE
+         AND installments = $2
+         AND (
+           ($3::varchar IS NOT NULL AND installment_group_id = $4)
+           OR (
+             $5::varchar IS NULL
+             AND category = $6
+             AND amount = $7
+             AND description ILIKE $8
+           )
+         )`,
       [
-         userId,
-         transaction.installments ?? 1,
-         transaction.installment_group_id ?? null,
-         transaction.installment_group_id ?? null,
-         transaction.installment_group_id ?? null,
-         transaction.category,
-         transaction.amount,
-         `${baseDescription} (%/${transaction.installments ?? 1})`,
+        userId,
+        installments,
+        transaction.installment_group_id ?? null,
+        transaction.installment_group_id ?? null,
+        transaction.installment_group_id ?? null,
+        transaction.category,
+        transaction.amount,
+        `${baseDescription} (%/${installments})`,
       ],
     );
   }
@@ -266,38 +263,38 @@ export class TransactionRepository {
       throw new Error('Transação inválida para exclusão.');
     }
     const baseDescription = transaction.description.replace(/\s\(\d+\/12\)$/, '');
-    const query = `
-      DELETE FROM transactions
-      WHERE user_id = ?
-        AND date >= ?
-        AND (
-          id = ?
-          OR (
-            type = 'income'
-            AND is_fixed = 1
-            AND (
-              (? IS NOT NULL AND installment_group_id = ?)
-              OR (
-                ? IS NULL
-                AND category = ?
-                AND amount = ?
-                AND description LIKE ?
-              )
-            )
-          )
-        )
-    `;
-    await db.execute(query, [
-      userId,
-      transaction.date,
-      transaction.id,
-      transaction.installment_group_id ?? null,
-      transaction.installment_group_id ?? null,
-      transaction.installment_group_id ?? null,
-      transaction.category,
-      transaction.amount,
-      `${baseDescription} (%/12)`,
-    ]);
+    await db.query(
+      `DELETE FROM transactions
+       WHERE user_id = $1
+         AND date >= $2
+         AND (
+           id = $3
+           OR (
+             type = 'income'
+             AND is_fixed IS TRUE
+             AND (
+               ($4::varchar IS NOT NULL AND installment_group_id = $5)
+               OR (
+                 $6::varchar IS NULL
+                 AND category = $7
+                 AND amount = $8
+                 AND description ILIKE $9
+               )
+             )
+           )
+         )`,
+      [
+        userId,
+        transaction.date,
+        transaction.id,
+        transaction.installment_group_id ?? null,
+        transaction.installment_group_id ?? null,
+        transaction.installment_group_id ?? null,
+        transaction.category,
+        transaction.amount,
+        `${baseDescription} (%/12)`,
+      ],
+    );
   }
 
   async getSummary(userId: number, month?: number, year?: number): Promise<{
@@ -308,24 +305,24 @@ export class TransactionRepository {
     balance: number;
     realizedBalance: number;
   }> {
-    const period = month !== undefined && year !== undefined ? ' AND MONTH(date) = ? AND YEAR(date) = ?' : '';
+    const period = month !== undefined && year !== undefined
+      ? ' AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3'
+      : '';
     const query = `
-      SELECT 
-        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS totalIncome,
-        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS totalExpense,
-        COALESCE(SUM(CASE WHEN type = 'expense' AND is_paid = 1 THEN amount ELSE 0 END), 0) AS paidExpense,
-        COALESCE(SUM(CASE WHEN type = 'expense' AND (is_paid = 0 OR is_paid IS NULL) THEN amount ELSE 0 END), 0) AS pendingExpense,
+      SELECT
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS "totalIncome",
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS "totalExpense",
+        COALESCE(SUM(CASE WHEN type = 'expense' AND is_paid IS TRUE THEN amount ELSE 0 END), 0) AS "paidExpense",
+        COALESCE(SUM(CASE WHEN type = 'expense' AND is_paid IS NOT TRUE THEN amount ELSE 0 END), 0) AS "pendingExpense",
         COALESCE(SUM(CASE WHEN date <= CURRENT_DATE AND type = 'income' THEN amount
-          WHEN date <= CURRENT_DATE AND type = 'expense' THEN -amount ELSE 0 END), 0) AS realizedBalance
-      FROM transactions 
-      WHERE user_id = ?${period}
+          WHEN date <= CURRENT_DATE AND type = 'expense' THEN -amount ELSE 0 END), 0) AS "realizedBalance"
+      FROM transactions
+      WHERE user_id = $1${period}
     `;
 
     const values = month !== undefined && year !== undefined ? [userId, month, year] : [userId];
-    const [rows] = await db.execute<RowDataPacket[]>(query, values);
+    const { rows } = await db.query<QueryResultRow>(query, values);
     const row = rows[0];
-
-    // Convertemos para Number pois o driver do MySQL pode retornar campos DECIMAL como string
     const totalIncome = Number(row?.totalIncome) || 0;
     const totalExpense = Number(row?.totalExpense) || 0;
     const paidExpense = Number(row?.paidExpense) || 0;
@@ -339,7 +336,7 @@ export class TransactionRepository {
       paidExpense,
       pendingExpense,
       balance,
-      realizedBalance
+      realizedBalance,
     };
   }
 }

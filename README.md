@@ -36,13 +36,13 @@ O **Meu Orçamento** é um sistema pessoal de controle financeiro. Ele permite r
 
 ```text
 backend/
-  migrations/       Scripts versionados do MySQL
+  migrations/       Scripts versionados do PostgreSQL
   src/
     config/          Ambiente e conexão com banco
     controllers/     Entrada HTTP
     middleware/      Autenticação, erros e 404
     models/          Tipos de domínio
-    repositories/    Persistência no MySQL
+    repositories/    Persistência no PostgreSQL
     routes/          Rotas Express
     scripts/         Comandos administrativos
     services/        Regras de negócio

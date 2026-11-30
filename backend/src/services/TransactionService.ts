@@ -5,6 +5,11 @@ import { getMonthlyOccurrenceDate } from '../utils/recurrenceDate';
 import { splitAmountInCents } from '../utils/money';
 import { randomUUID } from 'node:crypto';
 
+function belongsToUser(transactionUserId: unknown, userId: number): boolean {
+    return transactionUserId === userId
+        || (typeof transactionUserId === 'string' && transactionUserId === String(userId));
+}
+
 export class TransactionService {
     constructor(private transactionRepository: TransactionRepository) { }
 
@@ -72,7 +77,7 @@ export class TransactionService {
             throw new Error('Transação não encontrada.');
         }
 
-        if (existingTransaction.user_id !== userId) {
+        if (!belongsToUser(existingTransaction.user_id, userId)) {
             throw new Error('Acesso negado. Você não tem permissão para alterar esta transação.');
         }
 
@@ -119,7 +124,7 @@ export class TransactionService {
             throw new Error('Transação não encontrada.');
         }
 
-        if (existingTransaction.user_id !== userId) {
+        if (!belongsToUser(existingTransaction.user_id, userId)) {
             throw new Error('Acesso negado. Você não tem permissão para alterar esta transação.');
         }
 
@@ -139,7 +144,7 @@ export class TransactionService {
             throw new Error('Transação não encontrada.');
         }
 
-        if (existingTransaction.user_id !== userId) {
+        if (!belongsToUser(existingTransaction.user_id, userId)) {
             throw new Error('Acesso negado. Você não tem permissão para excluir esta transação.');
         }
 

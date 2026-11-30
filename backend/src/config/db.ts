@@ -1,25 +1,19 @@
-import mysql from 'mysql2/promise';
+import { Pool } from 'pg';
 import dotenv from 'dotenv';
-import { getMysqlOptions } from './mysqlOptions';
+import { getPostgresOptions } from './postgresOptions';
 
-dotenv.config(); 
+dotenv.config();
 
- const pool = mysql.createPool({
-      ...getMysqlOptions(),
-      waitForConnections: true,
-      connectionLimit: 10,
-      maxIdle: 10,
-      idleTimeout: 60000,
-      enableKeepAlive: true,
-      keepAliveInitialDelay: 10000,
-      queueLimit: 0,
-    });
+const pool = new Pool({
+  ...getPostgresOptions(),
+  max: 10,
+  idleTimeoutMillis: 60000,
+});
 
-pool.getConnection().then((connection) => {
-  console.log('Conexão com o MySQL estabelecida com sucesso!');
-  connection.release();
-}).catch((error) => {
-  console.error('Erro ao conectar ao MySQL:', error);
+pool.query('SELECT 1').then(() => {
+  console.log('Conexão com o PostgreSQL estabelecida com sucesso!');
+}).catch((error: unknown) => {
+  console.error('Erro ao conectar ao PostgreSQL:', error);
 });
 
 export default pool;

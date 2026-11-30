@@ -32,8 +32,8 @@ export class UserService {
 
     const savedUser = await this.userRepository.save(newUser);
     await db.query(
-      'INSERT INTO cards (user_id, name) VALUES (?, ?), (?, ?), (?, ?)',
-      [savedUser.id, 'Nubank', savedUser.id, 'Inter', savedUser.id, 'Mercado Pago'],
+      'INSERT INTO cards (user_id, name) VALUES ($1, $2), ($1, $3), ($1, $4)',
+      [savedUser.id, 'Nubank', 'Inter', 'Mercado Pago'],
     );
     return savedUser;
   }

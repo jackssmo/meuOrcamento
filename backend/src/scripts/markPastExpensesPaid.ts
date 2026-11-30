@@ -1,16 +1,17 @@
-import mysql from 'mysql2/promise';
+import { Client, QueryResultRow } from 'pg';
 import dotenv from 'dotenv';
-import { getMysqlOptions } from '../config/mysqlOptions';
+import { getPostgresOptions } from '../config/postgresOptions';
 
 dotenv.config();
 
 async function run(): Promise<void> {
-  const connection = await mysql.createConnection(getMysqlOptions());
+  const connection = new Client(getPostgresOptions());
+  await connection.connect();
 
   try {
     console.log('--- Buscando despesas até 09/2026 (<= 2026-09-30) ---');
 
-    const [rows] = await connection.execute<mysql.RowDataPacket[]>(
+    const { rows } = await connection.query<QueryResultRow>(
       `SELECT id, user_id, description, amount, card, date, is_paid 
        FROM transactions 
        WHERE type = 'expense' AND date <= '2026-09-30'
@@ -28,13 +29,13 @@ async function run(): Promise<void> {
         console.log(`  - [ID ${r.id}] ${r.date?.toISOString ? r.date.toISOString().substring(0, 10) : r.date} | ${r.description} | R$ ${r.amount} | Cartão: ${r.card || 'Nenhum'} | Status atual: ${r.is_paid ? 'Paga' : 'Pendente'}`);
       });
 
-      const [updateResult] = await connection.execute<mysql.ResultSetHeader>(
+      const updateResult = await connection.query(
         `UPDATE transactions 
          SET is_paid = TRUE 
          WHERE type = 'expense' AND date <= '2026-09-30' AND (is_paid = FALSE OR is_paid IS NULL)`
       );
 
-      console.log(`\nSucesso! ${updateResult.affectedRows} despesas foram atualizadas para PAGA.`);
+      console.log(`\nSucesso! ${updateResult.rowCount} despesas foram atualizadas para PAGA.`);
     } else {
       console.log('Nenhuma despesa encontrada até 09/2026.');
     }

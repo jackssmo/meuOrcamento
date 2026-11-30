@@ -1,0 +1,7 @@
+k6-tests
+
+# Local environment variables and database certificates
+**/.env
+**/.env.*
+!**/.env.example
+backend/ca.pem

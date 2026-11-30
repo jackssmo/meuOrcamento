@@ -51,3 +51,23 @@ describe('TransactionService.createTransaction', () => {
     expect(createdItems.every((item) => item.amount === 3000)).toBe(true);
   });
 });
+
+describe('TransactionService.togglePaymentStatus', () => {
+  it('accepts a PostgreSQL BIGINT user ID returned as a string', async () => {
+    const transaction = {
+      id: 968,
+      user_id: '1',
+      is_paid: false,
+    } as unknown as Transaction;
+    const findById = vi.fn(async () => transaction);
+    const updatePaymentStatus = vi.fn(async () => true);
+    const repo = { findById, updatePaymentStatus } as unknown as TransactionRepository;
+    const service = new TransactionService(repo);
+
+    await expect(service.togglePaymentStatus(968, 1, true)).resolves.toEqual({
+      id: 968,
+      is_paid: true,
+    });
+    expect(updatePaymentStatus).toHaveBeenCalledWith(968, 1, true);
+  });
+});

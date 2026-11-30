@@ -1,23 +1,31 @@
 CREATE TABLE IF NOT EXISTS cards (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name VARCHAR(120) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_cards_user_name (user_id, name),
-  CONSTRAINT fk_cards_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  CONSTRAINT uq_cards_user_name UNIQUE (user_id, name)
 );
 
+ALTER TABLE cards
+  ADD COLUMN IF NOT EXISTS credit_limit DECIMAL(12,2) NOT NULL DEFAULT 0.00;
+
 ALTER TABLE transactions
-  MODIFY COLUMN card VARCHAR(120) NULL;
+  ADD COLUMN IF NOT EXISTS card VARCHAR(120);
 
-INSERT IGNORE INTO cards (user_id, name)
-SELECT id, 'Nubank' FROM users;
+ALTER TABLE transactions
+  ALTER COLUMN card TYPE VARCHAR(120) USING card::text;
 
-INSERT IGNORE INTO cards (user_id, name)
-SELECT id, 'Inter' FROM users;
+INSERT INTO cards (user_id, name)
+SELECT id, 'Nubank' FROM users
+ON CONFLICT (user_id, name) DO NOTHING;
 
-INSERT IGNORE INTO cards (user_id, name)
-SELECT id, 'Mercado Pago' FROM users;
+INSERT INTO cards (user_id, name)
+SELECT id, 'Inter' FROM users
+ON CONFLICT (user_id, name) DO NOTHING;
+
+INSERT INTO cards (user_id, name)
+SELECT id, 'Mercado Pago' FROM users
+ON CONFLICT (user_id, name) DO NOTHING;
 
 UPDATE transactions SET card = 'Nubank' WHERE card = 'nubank';
 UPDATE transactions SET card = 'Inter' WHERE card = 'inter';
