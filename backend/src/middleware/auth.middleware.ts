@@ -26,11 +26,16 @@ if (scheme !== 'Bearer' || !token) {
   try {
     
     const decoded = jwt.verify(token, env.jwtSecret) as { id?: unknown };
-    if (typeof decoded.id !== 'number' || !Number.isInteger(decoded.id) || decoded.id <= 0) {
+    const userId = typeof decoded.id === 'number'
+      ? decoded.id
+      : typeof decoded.id === 'string' && /^\d+$/.test(decoded.id)
+        ? Number(decoded.id)
+        : Number.NaN;
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(401).json({ error: 'Token inválido ou expirado.' });
     }
 
-    req.user = { id: decoded.id };
+    req.user = { id: userId };
 
     return next();
 
