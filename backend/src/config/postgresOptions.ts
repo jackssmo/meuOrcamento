@@ -3,13 +3,15 @@ import path from 'node:path';
 import type { PoolConfig } from 'pg';
 
 function getSslConfig(caPath?: string): PoolConfig['ssl'] {
-  if (!caPath) {
-    throw new Error('DB_SSL_CA deve apontar para o certificado CA quando SSL estiver habilitado.');
+  if (caPath) {
+    return {
+      rejectUnauthorized: true,
+      ca: readFileSync(path.resolve(caPath), 'utf8'),
+    };
   }
 
   return {
     rejectUnauthorized: true,
-    ca: readFileSync(path.resolve(caPath), 'utf8'),
   };
 }
 
@@ -17,21 +19,23 @@ export function getPostgresOptions(): PoolConfig {
   const caPath = process.env.DB_SSL_CA;
   const databaseUrl = process.env.DATABASE_URL;
 
+  const poolLimits: Pick<PoolConfig, 'max' | 'idleTimeoutMillis' | 'connectionTimeoutMillis'> = {
+    max: 5,
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 10000,
+  };
+
   if (databaseUrl) {
     const parsed = new URL(databaseUrl);
     const sslMode = parsed.searchParams.get('sslmode');
-    parsed.searchParams.delete('sslmode');
 
     const sslEnabled = Boolean(caPath)
       || process.env.DB_SSL === 'true'
       || (sslMode !== null && sslMode !== 'disable');
 
     return {
-      host: parsed.hostname,
-      port: parsed.port ? Number(parsed.port) : 5432,
-      user: decodeURIComponent(parsed.username),
-      password: decodeURIComponent(parsed.password),
-      database: decodeURIComponent(parsed.pathname.replace(/^\//, '')),
+      connectionString: databaseUrl,
+      ...poolLimits,
       ...(sslEnabled ? { ssl: getSslConfig(caPath) } : {}),
     };
   }
@@ -50,6 +54,7 @@ export function getPostgresOptions(): PoolConfig {
     password: required('DB_PASSWORD'),
     database: required('DB_NAME'),
     port: Number(process.env.DB_PORT || 5432),
+    ...poolLimits,
     ...(sslEnabled ? { ssl: getSslConfig(caPath) } : {}),
   };
 }
