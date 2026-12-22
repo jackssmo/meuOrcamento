@@ -1,7 +1,13 @@
-k6-tests
+# Dependências e arquivos gerados
+node_modules/
+/frontend/dist/
 
-# Local environment variables and database certificates
-**/.env
-**/.env.*
-!**/.env.example
-backend/ca.pem
+# Configuração local e certificados
+.env
+.env.*
+!.env.example
+ca.pem
+
+# Testes e referências locais
+/k6-tests/
+/referencias/
