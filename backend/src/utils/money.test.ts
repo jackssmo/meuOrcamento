@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitAmountInCents } from './money';
+import { splitAmountInCents, toCents } from './money';
 
 describe('splitAmountInCents', () => {
   it('distributes remaining cents without changing the total', () => {
@@ -10,5 +10,13 @@ describe('splitAmountInCents', () => {
 
   it('supports exact divisions', () => {
     expect(splitAmountInCents(120, 3)).toEqual([4000, 4000, 4000]);
+  });
+});
+
+describe('cent precision', () => {
+  it('rejects fractional cents and invalid installments', () => {
+    expect(toCents(0.29)).toBe(29);
+    expect(() => toCents(1.005)).toThrow();
+    for (const parts of [0, 1.5, 4, 61]) expect(() => splitAmountInCents(0.03, parts)).toThrow();
   });
 });

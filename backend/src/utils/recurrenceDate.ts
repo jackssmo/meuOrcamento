@@ -21,12 +21,12 @@ function isLastBusinessDayOfMonth(date: Date): boolean {
   return nextBusinessDay.getUTCMonth() !== date.getUTCMonth();
 }
 
-export function getMonthlyOccurrenceDate(startDate: Date, monthOffset: number): Date {
+export function getMonthlyOccurrenceDate(startDate: Date, monthOffset: number, followLastWeekday = true): Date {
   const targetMonth = startDate.getUTCMonth() + monthOffset;
   const targetYear = startDate.getUTCFullYear() + Math.floor(targetMonth / 12);
   const normalizedMonth = ((targetMonth % 12) + 12) % 12;
 
-  if (isLastBusinessDayOfMonth(startDate)) {
+  if (followLastWeekday && isLastBusinessDayOfMonth(startDate)) {
     return lastBusinessDayOfMonth(targetYear, normalizedMonth);
   }
 

@@ -29,8 +29,8 @@ export class TransactionController {
             }
             const page = Math.max(1, Number(req.query.page) || 1);
             const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 20));
-            const month = req.query.month ? Number(req.query.month) : undefined;
-            const year = req.query.year ? Number(req.query.year) : undefined;
+            const month = req.query.month === undefined ? undefined : Number(req.query.month);
+            const year = req.query.year === undefined ? undefined : Number(req.query.year);
             const type = req.query.type === 'income' || req.query.type === 'expense' ? req.query.type : undefined;
             const search = typeof req.query.search === 'string' ? req.query.search.trim() : undefined;
             const category = typeof req.query.category === 'string' ? req.query.category.trim() : undefined;
@@ -47,10 +47,19 @@ export class TransactionController {
             if (search !== undefined) options.search = search;
             if (category !== undefined) options.category = category;
             if (card !== undefined) options.card = card;
+            if (req.query.account_id === 'none') options.account_id = null;
+            else if (req.query.account_id !== undefined) {
+                const accountId = Number(req.query.account_id);
+                if (!Number.isInteger(accountId) || accountId < 1 || accountId > 2147483647) {
+                    return res.status(400).json({ error: 'Conta inválida.' });
+                }
+                options.account_id = accountId;
+            }
             if (group !== undefined) options.group = group;
             if (status !== undefined) options.status = status;
             if (sort !== undefined) options.sort = sort;
             if (onlyFirstInstallment) options.onlyFirstInstallment = true;
+            if (req.query.recurring === 'true') options.recurring = true;
             const result = await transactionService.getTransactionsByUserId(userId, options);
             return res.status(200).json({ data: result.rows, pagination: { page, pageSize, total: result.total, totalPages: Math.ceil(result.total / pageSize) } });
         }
@@ -111,7 +120,10 @@ export class TransactionController {
                 return res.status(400).json({ error: 'ID de transação inválido.' });
             }
 
-            const isPaid = typeof req.body?.is_paid === 'boolean' ? req.body.is_paid : undefined;
+            const isPaid = req.body?.is_paid;
+            if (isPaid !== undefined && typeof isPaid !== 'boolean') {
+                return res.status(400).json({ error: 'Informe um status de pagamento válido.' });
+            }
             const result = await transactionService.togglePaymentStatus(transactionId, userId, isPaid);
 
             return res.status(200).json(result);
@@ -143,8 +155,8 @@ export class TransactionController {
             const result = await transactionService.deleteTransaction(transactionId, userId, deleteSeries);
 
             return res.status(200).json({
-                message: result.deletedFutureIncome
-                    ? 'Receita e lançamentos futuros excluídos com sucesso!'
+                message: result.deletedRecurrence
+                    ? 'Recorrência encerrada a partir deste lançamento.'
                     : result.deletedSeries
                         ? 'Todas as parcelas foram excluídas com sucesso!'
                     : 'Transação excluída com sucesso!',
@@ -163,8 +175,8 @@ export class TransactionController {
                 return res.status(401).json({ error: 'Usuário não autenticado.' });
             }
 
-            const month = req.query.month ? Number(req.query.month) : undefined;
-            const year = req.query.year ? Number(req.query.year) : undefined;
+            const month = req.query.month === undefined ? undefined : Number(req.query.month);
+            const year = req.query.year === undefined ? undefined : Number(req.query.year);
             const summary = await transactionService.getTransactionSummary(userId, month, year);
 
             return res.status(200).json(summary);
