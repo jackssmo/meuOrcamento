@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { isAxiosError } from "axios";
+import toast from "react-hot-toast";
 import { api } from "../services/api";
 
 export interface AuthUser {
   id: number;
+  cycle_day?: number;
   name?: string;
   email: string;
 }
@@ -24,14 +26,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Other tabs share the token. Revalidate before showing a different session.
+    function syncSession(event: StorageEvent) {
+      if (event.storageArea === localStorage && (event.key === "fintrack_token" || event.key === null)) {
+        window.location.reload();
+      }
+    }
+    window.addEventListener("storage", syncSession);
+    return () => window.removeEventListener("storage", syncSession);
+  }, []);
+
+  useEffect(() => {
     if (!localStorage.getItem("fintrack_token")) {
       Promise.resolve().then(() => setLoading(false));
       return;
     }
 
-    api.get<AuthUser>("/auth/me")
-      .then((response) => setUser(response.data))
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get<AuthUser>("/auth/me", { signal })
+      .then((response) => { if (!signal.aborted) setUser(response.data); })
       .catch((error: unknown) => {
+        if (signal.aborted) return;
         if (isAxiosError(error) && error.response?.status === 401) {
           localStorage.removeItem("fintrack_token");
           setUser(null);
@@ -39,22 +55,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.error("Não foi possível validar a sessão com o servidor no momento.", error);
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, []);
 
   async function signIn(email: string, password: string) {
     const response = await api.post<{ token: string; user: AuthUser }>("/auth/login", { email, password });
+    toast.remove();
     localStorage.setItem("fintrack_token", response.data.token);
+    if(localStorage.getItem("offline-owner")!==String(response.data.user.id))localStorage.removeItem("offline-owner");
     setUser(response.data.user);
   }
 
   function signOut() {
+    localStorage.removeItem("offline-owner");
+    toast.remove();
     localStorage.removeItem("fintrack_token");
     setUser(null);
   }
 
   function updateUser(updated: AuthUser) {
-    setUser(updated);
+    setUser(current => current?.id === updated.id ? updated : current);
   }
 
   const value = useMemo(

@@ -44,6 +44,7 @@ declare module "lucide-react" {
   export const Layers: LucideIcon;
   export const Eye: LucideIcon;
   export const EyeOff: LucideIcon;
+  export const Bell: LucideIcon;
   export const Clock: LucideIcon;
   export const CheckCircle2: LucideIcon;
   export const AlertCircle: LucideIcon;
