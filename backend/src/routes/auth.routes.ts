@@ -13,5 +13,6 @@ router.post('/login', (req, res) => authController.login(req, res));
 router.get('/profile', authMiddleware, (req, res) => authController.profile(req, res));
 router.get('/me', authMiddleware, (req, res) => authController.profile(req, res));
 router.put('/profile', authMiddleware, (req, res) => authController.updateProfile(req, res));
+router.put('/preferences', authMiddleware, (req, res) => authController.updatePreferences(req, res));
 
 export default router;

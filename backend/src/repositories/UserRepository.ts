@@ -24,7 +24,7 @@ export class UserRepository implements IUserRepository {
   
   async findByEmail(email: string): Promise<User | null> {
     const { rows } = await pool.query<QueryResultRow>(
-      'SELECT id, name, email, password_hash, created_at FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash, created_at, cycle_day FROM users WHERE email = $1',
       [email]
     );
     const row = rows[0];
@@ -33,11 +33,19 @@ export class UserRepository implements IUserRepository {
 
   async findById(id: number): Promise<User | null> {
     const { rows } = await pool.query<QueryResultRow>(
-      'SELECT id, name, email, password_hash, created_at FROM users WHERE id = $1',
+      'SELECT id, name, email, password_hash, created_at, cycle_day FROM users WHERE id = $1',
       [id]
     );
     const row = rows[0];
     return row ? mapUser(row) : null;
+  }
+
+  async updateCycleDay(id: number, day: number) {
+    const { rows } = await pool.query(
+      'UPDATE users SET cycle_day = $2 WHERE id = $1 RETURNING id, name, email, created_at, cycle_day',
+      [id, day],
+    );
+    return rows[0] ? { ...rows[0], id: normalizeUserId(rows[0].id) } : null;
   }
 
   async save(user: User): Promise<User> {

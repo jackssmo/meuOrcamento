@@ -73,6 +73,17 @@ export class AuthController {
     }
   }
 
+  async updatePreferences(req: AuthRequest, res: Response): Promise<Response> {
+    if (!req.user) return res.status(401).json({ error: 'Usuário não autenticado.' });
+    const day = req.body?.cycle_day;
+    if (!Number.isInteger(day) || day < 0 || day > 31) {
+      return res.status(400).json({ error: 'Escolha um dia de 1 a 31 ou o último dia útil.' });
+    }
+    const user = await userRepository.updateCycleDay(req.user.id, day);
+    if (!user) return res.status(404).json({ error: 'Usuário não encontrado.' });
+    return res.json(user);
+  }
+
   async updateProfile(req: AuthRequest, res: Response): Promise<Response> {
     try {
       const userId = req.user?.id;
