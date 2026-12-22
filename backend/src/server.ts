@@ -28,6 +28,9 @@ app.use(cors({
     callback(new Error('Origem não permitida pelo CORS.'));
   },
 }));
+app.use(['/financial/tools/restore','/api/financial/tools/restore'],express.json({limit:'32mb'}));
+app.use(['/financial/tools/preview', '/financial/tools/imports', '/api/financial/tools/preview', '/api/financial/tools/imports'],
+  express.json({ limit: '8mb' }));
 app.use(express.json());
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: 'draft-7', legacyHeaders: false }));
 
