@@ -1,0 +1,105 @@
+.pp-repeat {
+  padding: 14px 18px;
+  background: white;
+  border: 1px solid #dce4dc;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.pp-repeat summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: #236344;
+}
+.pp-repeat div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.pp-repeat span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pp-repeat small {
+  display: block;
+}
+.pp-repeat button {
+  padding: 10px;
+  cursor: pointer;
+  color: #236344;
+  font-weight: 600;
+}
+.pp-repeat button:first-child {
+  font-size: 20px;
+}
+:is(.desk-dashboard, .mobile-overview):has(.pp-private) > :not(.pp-actions):not(.contents),
+.pp-private ~ .contents > * {
+  filter: blur(8px);
+  pointer-events: none;
+  user-select: none;
+}
+.pp-actions,
+.pp-summary,
+.pp-actions details div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.pp-actions a,
+.pp-actions button,
+.pp-actions summary {
+  cursor: pointer;
+  color: #236344;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 9px;
+  background: #ebf3ec;
+  border-radius: 10px;
+}
+.pp-actions details[open] {
+  width: 100%;
+  background: white;
+  padding: 15px;
+  border-radius: 15px;
+}
+.pp-actions details div {
+  margin-top: 6px;
+}
+.pp-actions label {
+  margin-right: auto;
+  font-size: 14px;
+}
+.pp-actions button {
+  min-width: 40px;
+}
+.pp-actions button:disabled {
+  opacity: 0.4;
+}
+.pp-summary {
+  background: #e4f2e8;
+  color: #17412e;
+  border: 1px solid #d6e8dc;
+  border-radius: 15px;
+  padding: 17px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.pp-summary b {
+  display: block;
+  font-size: 1.1rem;
+}
+.pp-summary a {
+  font-weight: 650;
+}
+@media (max-width: 600px) {
+  .pp-actions {
+    gap: 6px;
+  }
+  .pp-actions a,
+  .pp-actions summary {
+    font-size: 12px;
+    padding: 8px;
+  }
+}

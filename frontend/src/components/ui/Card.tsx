@@ -27,7 +27,7 @@ export function Card({
 
   return (
     <div
-      className={`rounded-2xl transition-all duration-150 ${variantStyles[variant]} ${paddingStyles[padding]} ${className}`}
+      className={`desk-card rounded-2xl transition-all duration-150 ${variantStyles[variant]} ${paddingStyles[padding]} ${className}`}
       {...props}
     >
       {children}

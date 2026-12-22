@@ -1,9 +1,9 @@
+import { BillSummary } from "../planning/BillSummary";
+import { cardLimits } from "../../utils/cardReport";
+import { BillPaymentDialog, type Bill } from "../planning/BillPaymentDialog";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
-import toast from "react-hot-toast";
-import { isAxiosError } from "axios";
-import { api } from "../../services/api";
 import { formatCurrency } from "../../utils/formatters";
 import { MONTH_NAMES } from "../../constants/designSystem";
 import type { CardItem } from "../../types/models";
@@ -14,7 +14,6 @@ interface CreditCardsWidgetProps {
   cardUnpaidTotals: Record<string, number>;
   selectedMonth: number;
   selectedYear: number;
-  onRefresh: () => void;
 }
 
 export function CreditCardsWidget({
@@ -23,35 +22,9 @@ export function CreditCardsWidget({
   cardUnpaidTotals,
   selectedMonth,
   selectedYear,
-  onRefresh,
 }: CreditCardsWidgetProps) {
-  const [payingCardId, setPayingCardId] = useState<number | null>(null);
-
+  const [bill, setBill] = useState<Bill | null>(null);
   const monthName = MONTH_NAMES[selectedMonth - 1];
-
-  async function handlePayBill(cardId: number, cardName: string) {
-    if (!window.confirm(`Confirmar o pagamento total da fatura de ${monthName} do cartão ${cardName}? Todas as despesas pendentes deste mês serão quitadas e o limite será liberado.`)) {
-      return;
-    }
-
-    setPayingCardId(cardId);
-    try {
-      await api.post(`/financial/cards/${cardId}/pay`, {
-        month: selectedMonth,
-        year: selectedYear,
-      });
-      toast.success(`Fatura de ${monthName} do cartão ${cardName} quitada com sucesso!`);
-      onRefresh();
-    } catch (error) {
-      if (isAxiosError(error)) {
-        toast.error(error.response?.data?.error || "Erro ao quitar fatura do cartão.");
-      } else {
-        toast.error("Erro inesperado ao pagar fatura.");
-      }
-    } finally {
-      setPayingCardId(null);
-    }
-  }
 
   if (cards.length === 0) {
     return (
@@ -73,11 +46,7 @@ export function CreditCardsWidget({
   return (
     <div className="space-y-4">
       {cards.map((c) => {
-        const limit = Number(c.credit_limit) || 0;
-        const used = Number(c.used_limit) || 0;
-        const available = Number(c.available_limit) || Math.max(0, limit - used);
-        const usagePercentage = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-        const isOverLimit = limit > 0 && used > limit;
+        const { limit, used, available, usagePercentage, isOverLimit } = cardLimits(c);
 
         const monthSpent = cardTotals[c.name] || 0;
         const monthUnpaid = cardUnpaidTotals[c.name] || 0;
@@ -102,6 +71,8 @@ export function CreditCardsWidget({
                 </span>
               )}
             </div>
+
+            <BillSummary card={c} month={selectedMonth} year={selectedYear} total={monthSpent} pending={monthUnpaid} />
 
             {/* Informações de Limite (se houver limite configurado) */}
             {limit > 0 ? (
@@ -170,15 +141,10 @@ export function CreditCardsWidget({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handlePayBill(c.id, c.name)}
-                    disabled={payingCardId === c.id}
+                    onClick={() => setBill({ id: c.id, name: c.name, amount: monthUnpaid, month: selectedMonth, year: selectedYear })}
                     className="w-full py-2 px-3 text-xs font-semibold text-[#236344] hover:text-white bg-white hover:bg-[#236344] border border-[#236344] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {payingCardId === c.id ? (
-                      "Quitando fatura..."
-                    ) : (
-                      `Pagar fatura de ${monthName} (${formatCurrency(monthUnpaid)})`
-                    )}
+                    Pagar fatura de {monthName} ({formatCurrency(monthUnpaid)})
                   </button>
                 )}
               </div>
@@ -187,6 +153,9 @@ export function CreditCardsWidget({
         );
       })}
 
+      {bill && bill.month === selectedMonth && bill.year === selectedYear && (
+        <BillPaymentDialog bill={bill} close={() => setBill(null)} />
+      )}
       <div className="pt-2 text-right">
         <Link
           to="/planning"

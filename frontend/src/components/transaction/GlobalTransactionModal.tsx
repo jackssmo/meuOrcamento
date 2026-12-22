@@ -1,18 +1,18 @@
-import { useState, useEffect, type FormEvent, type ChangeEvent } from "react";
+import {useAuth} from "../../contexts/AuthContext";
+import { sources, useSuggestion } from "../../hooks/useDataTools";
+import { useState, type FormEvent, type ChangeEvent } from "react";
 import { X, Check, ArrowDownLeft, ArrowUpRight, CreditCard } from "lucide-react";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";
-import { api } from "../../services/api";
+import { useRecurrences, useAccounts, useCards, useCategories } from "../../hooks/useFinancialQueries";
+import { useSaveTransaction } from "../../hooks/useFinancialMutations";
+import { FinancialRequestStatus } from "../ui/FinancialRequestStatus";
 import { useFinancial } from "../../hooks/useFinancial";
-import { formatCurrency, formatCurrencyInput, splitAmountInCents } from "../../utils/formatters";
-import type { CardItem, Category, TransactionType } from "../../types/models";
-
-function getTodayInputValue(): string {
-  const today = new Date();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${today.getFullYear()}-${month}-${day}`;
-}
+import { formatDate, financeToday, toCents, formatCurrency, formatCurrencyInput, splitAmountInCents } from "../../utils/formatters";
+import { frequencies, similarCharge } from "../../utils/recurrences";
+import type { Frequency, TransactionType } from "../../types/models";
+import { DEFAULT_CATEGORY_LABELS, MONTH_NAMES } from "../../constants/designSystem";
+import { billForPurchase, periodForDate, recurringDate } from "../../utils/financialCycle";
 
 function capitalizeWords(value: string): string {
   return value.replace(/(^|\s)(\S)/gu, (_, separator: string, character: string) =>
@@ -21,82 +21,70 @@ function capitalizeWords(value: string): string {
 }
 
 export function GlobalTransactionModal() {
-  const {
-    isTransactionModalOpen,
-    closeTransactionModal,
-    editingTransaction,
-    defaultTransactionType,
-    triggerRefresh,
-  } = useFinancial();
-
-  const [type, setType] = useState<TransactionType>(defaultTransactionType);
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(getTodayInputValue);
-  const [category, setCategory] = useState("");
-  const [card, setCard] = useState("");
-  const [isFixed, setIsFixed] = useState(false);
-  const [installments, setInstallments] = useState("1");
-  const [isPaid, setIsPaid] = useState(false);
-
-  const [cardsList, setCardsList] = useState<CardItem[]>([]);
-  const [customCategories, setCustomCategories] = useState<Category[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showEditScopeModal, setShowEditScopeModal] = useState(false);
-
-  // Carregar cartões e categorias disponíveis
-  useEffect(() => {
-    if (!isTransactionModalOpen) return;
-
-    api.get<CardItem[]>("/financial/cards")
-      .then((res) => setCardsList(res.data))
-      .catch((err) => console.error("Erro ao buscar cartões:", err));
-
-    api.get<Category[]>("/financial/categories")
-      .then((res) => setCustomCategories(res.data))
-      .catch((err) => console.error("Erro ao buscar categorias:", err));
-  }, [isTransactionModalOpen]);
-
-  // Sincronizar dados quando o modal abre (para criar novo ou editar)
-  useEffect(() => {
-    if (!isTransactionModalOpen) return;
-
-    if (editingTransaction) {
-      setType(editingTransaction.type);
-      setDescription(editingTransaction.description);
-      setAmount(formatCurrencyInput((editingTransaction.amount * 100).toFixed(0)));
-      setDate(editingTransaction.date ? editingTransaction.date.split("T")[0] : getTodayInputValue());
-      setCategory(editingTransaction.category || "");
-      setCard(editingTransaction.card || "");
-      setIsFixed(Boolean(editingTransaction.is_fixed));
-      setInstallments(String(editingTransaction.installments || 1));
-      setIsPaid(Boolean(editingTransaction.is_paid));
-    } else {
-      setType(defaultTransactionType);
-      setDescription("");
-      setAmount("");
-      setDate(getTodayInputValue());
-      setCategory("");
-      setCard("");
-      setIsFixed(false);
-      setInstallments("1");
-      setIsPaid(false);
-    }
-    setShowEditScopeModal(false);
-  }, [isTransactionModalOpen, editingTransaction, defaultTransactionType]);
-
+  const { isTransactionModalOpen, editingTransaction, defaultTransactionType } = useFinancial();
   if (!isTransactionModalOpen) return null;
+  return <TransactionForm key={editingTransaction?.id ?? defaultTransactionType} />;
+}
+
+function TransactionForm() {
+  const { closeTransactionModal, editingTransaction, defaultTransactionType, defaultRecurring, defaultDate, cycleDay } = useFinancial();
+  const [type, setType] = useState<TransactionType>(editingTransaction?.type ?? defaultTransactionType);
+  const [description, setDescription] = useState(editingTransaction?.description ?? "");
+  const [amount, setAmount] = useState(() => editingTransaction
+    ? formatCurrencyInput(String(toCents(editingTransaction.amount))) : "");
+  const [date, setDate] = useState(() => editingTransaction?.date.slice(0, 10) ?? defaultDate ?? financeToday().iso);
+  const budget = cycleDay !== 1 && date ? periodForDate(date, cycleDay) : null;
+  const [manualCategory, setCategory] = useState(editingTransaction?.category ?? "");
+  const [card, setCard] = useState(editingTransaction?.card ?? "");
+  const suggestion = useSuggestion(description, type, !editingTransaction && !manualCategory, Number(amount.replace(/\D/g,""))/100,card);
+  const category = manualCategory || suggestion?.category || "";
+  const [isFixed, setIsFixed] = useState(Boolean(editingTransaction?.is_fixed ?? defaultRecurring));
+  const [frequency, setFrequency] = useState<Frequency>("monthly");
+  const [endDate, setEndDate] = useState("");
+  const [subscription, setSubscription] = useState(false);
+  const [reminder, setReminder] = useState("3");
+  const overview = useRecurrences(isFixed && type === "expense" && !editingTransaction);
+  const nextDate = isFixed && !editingTransaction ? recurringDate(date, 1, type === "income", frequency) : "";
+  const [installments, setInstallments] = useState(String(editingTransaction?.installments ?? 1));
+  const [isPaid, setIsPaid] = useState(Boolean(editingTransaction?.is_paid));
+  const [showEditScopeModal, setShowEditScopeModal] = useState(false);
+  const accounts = useAccounts();
+  const {user}=useAuth();
+  const [accountOverride,setAccountId]=useState<string|undefined>(editingTransaction?String(editingTransaction.account_id??""):undefined);
+  const preferred=localStorage.getItem("default-account-"+user?.id+"-"+type);
+  const accountId=accountOverride??String(accounts.data?.find(a=>String(a.id)===preferred)?.id??"");
+  const cards = useCards();
+  const categories = useCategories();
+  const cardsList = cards.data ?? [];
+  const selectedCard = cardsList.find(item => item.name === card);
+  const billingDay = date === editingTransaction?.date.slice(0, 10) ? editingTransaction.billing_day : null;
+  const billDue = selectedCard && billForPurchase(selectedCard, date, billingDay);
+  const customCategories = categories.data ?? [];
+  const save = useSaveTransaction();
+  const isSubmitting = save.isPending;
+
+  const editingRecurring = Boolean(editingTransaction?.is_fixed);
+  const editingInstallment = !editingRecurring && editingTransaction?.type === "expense"
+    && (editingTransaction.installments ?? 1) > 1;
+  const creatingInstallments = !editingTransaction && type === "expense" && !isFixed && Number(installments) > 1;
+  const amountCents = Number(amount.replace(/\D/g, ""));
+
+  const similar = overview.data && similarCharge(overview.data.schedules, description, amountCents / 100);
 
   function handleAmountChange(e: ChangeEvent<HTMLInputElement>) {
     setAmount(formatCurrencyInput(e.target.value));
   }
 
   async function executeSubmit(isSeries = false) {
-    const rawDigits = amount.replace(/\D/g, "");
-    const numericAmount = rawDigits ? Number(rawDigits) / 100 : 0;
+    const numericAmount = amountCents / 100;
 
     if (numericAmount <= 0) {
       toast.error("Informe um valor válido maior que zero.");
+      return;
+    }
+
+    if (creatingInstallments && amountCents < Number(installments)) {
+      toast.error("Cada parcela deve ter pelo menos R$ 0,01.");
       return;
     }
 
@@ -110,45 +98,42 @@ export function GlobalTransactionModal() {
       return;
     }
 
-    setIsSubmitting(true);
+    if (isSubmitting) return;
     try {
-      if (editingTransaction) {
-        const query = isSeries ? "?scope=series" : "";
-        await api.put(`/transactions/${editingTransaction.id}${query}`, {
+      await save.mutateAsync({
+        id: editingTransaction?.id,
+        series: isSeries,
+        data: {
           description,
           amount: numericAmount,
           date,
           type,
           category,
+          ...(!isSeries || accountId !== String(editingTransaction?.account_id ?? "")
+            ? { account_id: accountId ? Number(accountId) : null } : {}),
           card: type === "expense" ? card || null : null,
           is_paid: type === "expense" ? isPaid : true,
-        });
-        toast.success(isSeries ? "Série de parcelas atualizada!" : "Transação atualizada com sucesso!");
-      } else {
-        await api.post("/transactions", {
-          description,
-          amount: numericAmount,
-          date,
-          type,
-          category,
-          card: type === "expense" ? card || null : null,
-          is_fixed: type === "income" ? isFixed : false,
-          installments: type === "expense" ? Number(installments) || 1 : 1,
-          is_paid: type === "expense" ? isPaid : true,
-        });
-        toast.success("Transação adicionada com sucesso!");
-      }
-
-      triggerRefresh();
+          ...(!editingTransaction && {
+            is_fixed: isFixed,
+            ...(isFixed && {
+              frequency, recurrence_end_date: endDate || null,
+              subscription: type === "expense" && subscription,
+              reminder_days: type === "expense" && reminder !== "" ? Number(reminder) : null,
+            }),
+            installments: type === "expense" && !isFixed ? Number(installments) || 1 : 1,
+          }),
+        },
+      });
+      toast.success(!editingTransaction ? "Transação adicionada com sucesso!"
+        : isSeries ? "Série atualizada!" : "Transação atualizada com sucesso!");
       closeTransactionModal();
     } catch (error) {
       if (isAxiosError(error)) {
-        toast.error(error.response?.data?.error || "Erro ao salvar transação.");
+        toast.error(error.response?.data?.error || error.response?.data?.message || "Erro ao salvar transação.");
       } else {
         toast.error("Erro inesperado ao salvar.");
       }
     } finally {
-      setIsSubmitting(false);
       setShowEditScopeModal(false);
     }
   }
@@ -156,8 +141,7 @@ export function GlobalTransactionModal() {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
 
-    // Se estiver editando uma parcela de uma série, pergunta o escopo
-    if (editingTransaction && editingTransaction.type === "expense" && (editingTransaction.installments || 1) > 1) {
+    if ((editingInstallment || editingRecurring) && editingTransaction?.installment_group_id?.trim()) {
       setShowEditScopeModal(true);
       return;
     }
@@ -180,7 +164,7 @@ export function GlobalTransactionModal() {
           </div>
           <button
             type="button"
-            onClick={closeTransactionModal}
+            disabled={isSubmitting} onClick={closeTransactionModal}
             className="p-1.5 text-[#64756a] hover:text-[#1b2920] hover:bg-[#f4efe6] rounded-lg transition-colors cursor-pointer"
             title="Fechar"
           >
@@ -190,6 +174,7 @@ export function GlobalTransactionModal() {
 
         {/* Formulário com Scroll se necessário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+          {(cards.isError || categories.isError || accounts.isError) && <FinancialRequestStatus queries={[cards, categories, accounts]} />}
           {/* Seletor Tipo: Receita vs Despesa */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-2">
@@ -198,12 +183,16 @@ export function GlobalTransactionModal() {
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
+                disabled={editingInstallment || (editingRecurring && type === "expense")}
+                title={editingInstallment ? "Parcelas de despesa não podem ser convertidas em receita." : undefined}
                 onClick={() => {
+                  if (type === "income") return;
                   setType("income");
+                  if (!editingTransaction) setCategory("");
                   setCard("");
                   setIsPaid(true);
                 }}
-                className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer border ${
+                className={`disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer border ${
                   type === "income"
                     ? "bg-[#eef7f2] text-[#1b6e44] border-[#c2ded0] shadow-xs"
                     : "bg-[#f4efe6] text-[#64756a] border-transparent hover:bg-[#ede5d8]"
@@ -214,9 +203,12 @@ export function GlobalTransactionModal() {
               </button>
               <button
                 type="button"
+                disabled={editingRecurring && type === "income"}
                 onClick={() => {
+                  if (type === "expense") return;
                   setType("expense");
-                  setIsFixed(false);
+                  if (!editingTransaction) setCategory("");
+                  setIsPaid(false);
                 }}
                 className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer border ${
                   type === "expense"
@@ -246,13 +238,19 @@ export function GlobalTransactionModal() {
             />
           </div>
 
+          {(editingInstallment || editingRecurring) && !editingTransaction?.installment_group_id?.trim() && (
+            <p className="text-xs text-[#b86214]">
+              Sem identificador de série, as alterações valem apenas para este lançamento.
+            </p>
+          )}
+
           {/* Valor e Data */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
-                {type === "expense" && !editingTransaction && Number(installments) > 1
+                {isFixed ? "Valor por ocorrência (R$)" : creatingInstallments
                   ? "Valor total da compra (R$)"
-                  : "Valor (R$)"}
+                  : editingInstallment ? "Valor da parcela (R$)" : "Valor (R$)"}
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#64756a] pointer-events-none select-none">
@@ -271,7 +269,7 @@ export function GlobalTransactionModal() {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
-                Data
+                {isFixed && !editingTransaction ? "Data de início" : "Data"}
               </label>
               <input
                 type="date"
@@ -280,6 +278,11 @@ export function GlobalTransactionModal() {
                 onChange={(e) => setDate(e.target.value)}
                 className="bespoke-input text-sm"
               />
+              {budget && (
+                <p className="mt-1 text-xs text-[#236344]">
+                  Orçamento de {MONTH_NAMES[budget.month - 1]} de {budget.year}
+                </p>
+              )}
             </div>
           </div>
 
@@ -295,6 +298,8 @@ export function GlobalTransactionModal() {
               className="bespoke-input text-sm bg-white"
             >
               <option value="" disabled>Selecione uma categoria...</option>
+              {category && !Object.hasOwn(DEFAULT_CATEGORY_LABELS, category) &&
+                !customCategories.some(c => c.name.toLowerCase() === category) && <option value={category}>{category}</option>}
               <option value="alimentacao">Alimentação</option>
               <option value="moradia">Moradia</option>
               <option value="transporte">Transporte</option>
@@ -320,6 +325,24 @@ export function GlobalTransactionModal() {
                   </option>
                 ))}
             </select>
+            {suggestion && <p className="mt-1 text-xs text-[#236344]">Categoria sugerida · {sources[suggestion.source]}. Você pode trocar.</p>}
+          </div>
+
+          <div>
+            <label htmlFor="transaction-account" className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
+              {type === "income" ? "Conta de recebimento" : "Conta de pagamento"}
+            </label>
+            <select id="transaction-account" value={accountId}
+              onChange={event => setAccountId(event.target.value)}
+              className="bespoke-input text-sm bg-white" disabled={accounts.isPending}>
+              <option value="">Sem conta</option>
+              {accounts.data?.map(account => (
+                <option key={account.id} value={account.id}>{account.name} · {formatCurrency(account.current_balance)}</option>
+              ))}
+            </select>
+            {type === "expense" && accountId && (
+              <p className="mt-1 text-xs text-[#64756a]">O saldo da conta só muda quando a despesa estiver paga e a data do lançamento chegar.</p>
+            )}
           </div>
 
           {/* Cartão de Crédito (Apenas para despesas) */}
@@ -341,6 +364,11 @@ export function GlobalTransactionModal() {
                   </option>
                 ))}
               </select>
+              {billDue && (
+                <p className="mt-1 text-xs font-semibold text-[#236344]">
+                  {creatingInstallments ? "Primeira parcela" : "Fatura"} com vencimento em {formatDate(billDue)}
+                </p>
+              )}
             </div>
           )}
 
@@ -357,18 +385,17 @@ export function GlobalTransactionModal() {
                 />
                 <div>
                   <span className="block text-xs font-bold text-[#1b2920]">
-                    Despesa já quitada?
+                    {!editingTransaction && isFixed ? "Primeira cobrança já paga?" : creatingInstallments ? "Primeira parcela já paga?" : "Despesa já quitada?"}
                   </span>
                   <span className="block text-[11px] text-[#64756a] mt-0.5 leading-relaxed">
-                    Despesas pagas debitam do saldo e liberam o limite comprometido do cartão.
+                    {!editingTransaction && isFixed ? "As próximas cobranças continuarão pendentes." : creatingInstallments ? "As próximas parcelas continuarão pendentes." : "O pagamento libera o limite do cartão. O saldo considera a data do lançamento."}
                   </span>
                 </div>
               </label>
             </div>
           )}
 
-          {/* Receita Fixa Recorrente */}
-          {!editingTransaction && type === "income" && (
+          {!editingTransaction && (
             <div className="p-3.5 rounded-xl border border-[#ded7cb] bg-[#fbf9f4]">
               <label htmlFor="modal-is-fixed" className="flex items-center gap-3 cursor-pointer">
                 <input
@@ -380,23 +407,63 @@ export function GlobalTransactionModal() {
                 />
                 <div>
                   <span className="block text-xs font-bold text-[#1b2920]">
-                    Renda Fixa Mensal (Gerar para 12 meses)
+                    Repetir lançamento
                   </span>
                   <span className="block text-[11px] text-[#64756a] mt-0.5">
-                    Projeta automaticamente o recebimento deste valor para todo o ano.
+                    {type === "income" ? "Programe os próximos recebimentos." : "Para aluguel, assinaturas e outras despesas fixas. O valor se repete por inteiro."}
                   </span>
                 </div>
               </label>
+              {isFixed && (
+                <div className="mt-3 space-y-3 border-t border-[#e8e1d5] pt-3 text-xs text-[#1b2920]">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="font-semibold">Frequência
+                      <select value={frequency} onChange={event => setFrequency(event.target.value as Frequency)}
+                        className="bespoke-input mt-1 text-sm bg-white">
+                        {Object.entries(frequencies).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="font-semibold">Encerramento (opcional)
+                      <input type="date" min={date} value={endDate} onChange={event => setEndDate(event.target.value)}
+                        className="bespoke-input mt-1 text-sm bg-white" />
+                    </label>
+                  </div>
+                  <p className="text-[#236344]" aria-live="polite">
+                    {nextDate && (!endDate || nextDate <= endDate) ? <>Próximo lançamento em <strong>{formatDate(nextDate)}</strong>.</>
+                      : date ? "Somente o lançamento inicial neste período." : "Informe a data de início."}
+                    {!endDate && " Sem data final."}
+                  </p>
+                  {type === "expense" && <>
+                    <label className="flex items-center gap-2 font-semibold">
+                      <input type="checkbox" checked={subscription} onChange={event => setSubscription(event.target.checked)}
+                        className="h-4 w-4 accent-[#236344]" />
+                      É uma assinatura
+                    </label>
+                    <label className="block font-semibold">Lembrete de vencimento no painel
+                      <select className="bespoke-input mt-1 text-sm bg-white" value={reminder}
+                        onChange={event => setReminder(event.target.value)}>
+                        <option value="">Sem lembrete</option>
+                        <option value="0">No dia</option>
+                        <option value="1">1 dia antes</option>
+                        <option value="3">3 dias antes</option>
+                        <option value="7">7 dias antes</option>
+                      </select>
+                    </label>
+                    {similar && <p role="alert" className="font-semibold text-[#965011]">Possível duplicidade. Já existe uma recorrência de {formatCurrency(similar.amount)} com esse nome.</p>}
+                  </>}
+                  {card && type === "expense" && <p className="text-xs text-[#64756a]">Cada cobrança utiliza o limite do cartão a partir da data prevista.</p>}
+                </div>
+              )}
             </div>
           )}
 
           {/* Parcelamento de Despesa */}
-          {!editingTransaction && type === "expense" && (() => {
-            const rawDigits = amount.replace(/\D/g, "");
-            const numericAmount = rawDigits ? Number(rawDigits) / 100 : 0;
+          {!editingTransaction && !isFixed && type === "expense" && (() => {
+            const numericAmount = amountCents / 100;
             const parsedInstallments = Math.min(60, Math.max(1, Math.floor(Number(installments) || 1)));
             const isInstallment = parsedInstallments > 1;
-            const installmentCents = isInstallment && numericAmount > 0
+            const tooSmall = amountCents > 0 && amountCents < parsedInstallments;
+            const installmentCents = isInstallment && amountCents > 0 && !tooSmall
               ? splitAmountInCents(numericAmount, parsedInstallments)
               : [];
             const firstCents = installmentCents[0] ?? 0;
@@ -421,18 +488,20 @@ export function GlobalTransactionModal() {
                       className="bespoke-input w-28 text-sm tabular-nums"
                     />
                     <span className="text-xs text-[#64756a]">
-                      {isInstallment
-                        ? numericAmount > 0
-                          ? hasRemainder
-                            ? `${higherCount}x de ${formatCurrency(firstCents / 100)} + ${lowerCount}x de ${formatCurrency(lastCents / 100)}`
-                            : `${parsedInstallments}x mensais de ${formatCurrency(firstCents / 100)}`
-                          : "Informe o valor total da compra para ver a prévia das parcelas."
-                        : "Lançamento à vista em parcela única."}
+                      {!isInstallment
+                        ? "Lançamento à vista em parcela única."
+                        : tooSmall
+                          ? "Cada parcela deve ter pelo menos R$ 0,01."
+                          : !amountCents
+                            ? "Informe o valor total da compra para ver a prévia das parcelas."
+                            : hasRemainder
+                              ? `${higherCount}x de ${formatCurrency(firstCents / 100)} + ${lowerCount}x de ${formatCurrency(lastCents / 100)}`
+                              : `${parsedInstallments}x mensais de ${formatCurrency(firstCents / 100)}`}
                     </span>
                   </div>
                 </div>
 
-                {isInstallment && numericAmount > 0 && (
+                {installmentCents.length > 0 && (
                   <div className="p-3.5 rounded-xl border border-[#ded7cb] bg-[#fbf9f4] space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-[#1b2920]">
@@ -467,7 +536,7 @@ export function GlobalTransactionModal() {
           <div className="pt-3 border-t border-[#ede7dc] flex items-center gap-3">
             <button
               type="button"
-              onClick={closeTransactionModal}
+              disabled={isSubmitting} onClick={closeTransactionModal}
               className="px-4 py-2.5 text-xs font-semibold text-[#64756a] hover:text-[#1b2920] hover:bg-[#f4efe6] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               Cancelar
@@ -493,30 +562,38 @@ export function GlobalTransactionModal() {
         </form>
       </div>
 
-      {/* Submodal de Escopo de Edição para Séries Parceladas */}
+      {/* Escopo da edição em série */}
       {showEditScopeModal && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-100">
           <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-[#e8e1d5] space-y-4">
             <h3 className="text-base font-bold text-[#1b2920]">
-              Atualizar Despesa Parcelada
+              {editingRecurring ? "Atualizar recorrência" : "Atualizar Despesa Parcelada"}
             </h3>
             <p className="text-xs text-[#64756a] leading-relaxed">
-              Esta transação pertence a um parcelamento. Como deseja aplicar a alteração?
+              {editingRecurring
+                ? type === "expense"
+                  ? "A edição em série inclui esta ocorrência e as próximas cobranças pendentes. As próximas já pagas serão preservadas."
+                  : "A edição em série inclui esta ocorrência e os próximos recebimentos."
+                : Number(editingTransaction?.amount) === amountCents / 100
+                ? "Cada parcela manterá seu valor atual."
+                : "Se atualizar a série, esta e cada uma das próximas parcelas passarão a valer " + formatCurrency(amountCents / 100) + "."}
             </p>
             <div className="space-y-2 pt-2">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => void executeSubmit(false)}
                 className="w-full py-2.5 px-4 text-xs font-semibold text-[#1b2920] bg-[#f4efe6] hover:bg-[#ede5d8] border border-[#ded7cb] rounded-xl transition-colors cursor-pointer text-left"
               >
-                Atualizar apenas esta parcela
+                {editingRecurring ? "Atualizar apenas esta ocorrência" : "Atualizar apenas esta parcela"}
               </button>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => void executeSubmit(true)}
                 className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-[#236344] hover:bg-[#1a4e35] rounded-xl transition-colors cursor-pointer text-left shadow-xs"
               >
-                Atualizar esta e as próximas parcelas
+                {editingRecurring ? "Atualizar esta e as próximas ocorrências" : "Atualizar esta e as próximas parcelas"}
               </button>
               <button
                 type="button"

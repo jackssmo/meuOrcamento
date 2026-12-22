@@ -1,13 +1,16 @@
+import { financeToday } from "../../utils/formatters";
+import { periodForDate } from "../../utils/financialCycle";
 import { useState, useRef, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Calendar, RotateCcw } from "lucide-react";
 import { useFinancial } from "../../hooks/useFinancial";
 import { MONTH_NAMES, MONTH_SHORT_NAMES } from "../../constants/designSystem";
 
-export function PeriodSelector({ compact = false }: { compact?: boolean }) {
+export function PeriodSelector({ compact = false, calendar = false }: { compact?: boolean; calendar?: boolean }) {
   const {
     selectedMonth,
     selectedYear,
     periodLabel,
+    cycleDay,
     nextMonth,
     prevMonth,
     setPeriod,
@@ -17,9 +20,9 @@ export function PeriodSelector({ compact = false }: { compact?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const today = new Date();
+  const today = periodForDate(financeToday().iso, calendar ? 1 : cycleDay);
   const isCurrentMonth =
-    selectedMonth === today.getMonth() + 1 && selectedYear === today.getFullYear();
+    selectedMonth === today.month && selectedYear === today.year;
 
   // Fechar dropdown ao clicar fora
   useEffect(() => {
@@ -35,7 +38,7 @@ export function PeriodSelector({ compact = false }: { compact?: boolean }) {
   }, [isOpen]);
 
   return (
-    <div className="relative inline-flex items-center" ref={containerRef}>
+    <div className="period-picker relative inline-flex items-center" ref={containerRef}>
       <div className="inline-flex items-center bg-white border border-[#e8e1d5] rounded-xl p-1 shadow-xs">
         <button
           type="button"
@@ -70,7 +73,7 @@ export function PeriodSelector({ compact = false }: { compact?: boolean }) {
         {!isCurrentMonth && (
           <button
             type="button"
-            onClick={resetToCurrentMonth}
+            onClick={calendar ? () => setPeriod(today.month, today.year) : resetToCurrentMonth}
             className="hidden sm:inline-flex items-center gap-1 ml-1 px-2 py-1 text-xs font-semibold text-[#236344] bg-[#eef7f2] hover:bg-[#e2f1e8] rounded-lg border border-[#c2ded0] transition-colors cursor-pointer"
             title="Voltar para o mês atual"
           >
@@ -111,7 +114,7 @@ export function PeriodSelector({ compact = false }: { compact?: boolean }) {
               const monthNum = index + 1;
               const isSelected = selectedMonth === monthNum;
               const isCurrent =
-                monthNum === today.getMonth() + 1 && selectedYear === today.getFullYear();
+                monthNum === today.month && selectedYear === today.year;
 
               return (
                 <button
@@ -144,7 +147,7 @@ export function PeriodSelector({ compact = false }: { compact?: boolean }) {
               }}
               className="text-xs font-semibold text-[#236344] hover:underline cursor-pointer"
             >
-              Ir para mês atual
+              {cycleDay === 1 ? "Ir para mês atual" : "Ir para o ciclo atual"}
             </button>
             <button
               type="button"

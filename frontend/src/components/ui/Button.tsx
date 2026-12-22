@@ -20,7 +20,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const baseStyles =
-    "inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 select-none active:scale-[0.98]";
+    "app-button inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 select-none active:scale-[0.98]";
 
   const sizeStyles = {
     sm: "px-3 py-1.5 text-xs rounded-lg gap-1.5",

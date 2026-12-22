@@ -32,26 +32,27 @@ export function CategoryDistribution({
   }
 
   // Montar segmentos do Gráfico Donut em SVG Puro
-  let cumulativeAngle = 0;
   const radius = 64;
   const strokeWidth = 18;
   const circumference = 2 * Math.PI * radius;
 
-  const donutSegments = sortedEntries.map(([cat, val], idx) => {
+  const donutSegments = [];
+  let cumulativeAngle = 0;
+  for (const [idx, [cat, val]] of sortedEntries.entries()) {
     const percentage = val / totalExpense;
     const strokeDasharray = `${percentage * circumference} ${circumference}`;
     const strokeDashoffset = -cumulativeAngle * circumference;
     cumulativeAngle += percentage;
 
-    return {
+    donutSegments.push({
       category: cat,
       value: val,
       percentage: Math.round(percentage * 100),
       color: getCategoryColor(idx),
       strokeDasharray,
       strokeDashoffset,
-    };
-  });
+    });
+  }
 
   return (
     <div className="space-y-6">

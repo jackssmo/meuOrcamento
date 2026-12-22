@@ -262,6 +262,10 @@ export const EyeOff = createIcon(
   </>
 );
 
+export const Bell = createIcon(
+  <path d="M6 9a6 6 0 0 1 12 0c0 5 2.5 6 2.5 8H3.5C3.5 15 6 14 6 9ZM10 20a2.3 2.3 0 0 0 4 0" />
+);
+
 export const Clock = createIcon(
   <>
     <circle cx="12" cy="12" r="10" />
@@ -322,6 +326,7 @@ const Icons = {
   Layers,
   Eye,
   EyeOff,
+  Bell,
   Clock,
   CheckCircle2,
   AlertCircle,

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowLeftRight, CreditCard, Plus, Pencil } from "lucide-react";
-import { formatCurrency, formatDate } from "../../utils/formatters";
+import { financeToday, formatCurrency, formatDate } from "../../utils/formatters";
 import { DEFAULT_CATEGORY_LABELS } from "../../constants/designSystem";
 import { useFinancial } from "../../hooks/useFinancial";
 import type { Transaction } from "../../types/models";
@@ -16,6 +16,7 @@ export function RecentTransactionsWidget({
   onTogglePaid,
   onEdit,
 }: RecentTransactionsWidgetProps) {
+  const today = financeToday().iso;
   const { openNewTransaction } = useFinancial();
 
   if (transactions.length === 0) {
@@ -38,7 +39,7 @@ export function RecentTransactionsWidget({
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="recent-rows space-y-2.5">
       {transactions.slice(0, 6).map((t) => {
         const isIncome = t.type === "income";
         const categoryLabel =
@@ -68,6 +69,7 @@ export function RecentTransactionsWidget({
                 <span className="capitalize">{categoryLabel}</span>
                 <span>•</span>
                 <span>{formatDate(t.date)}</span>
+                {t.account_name && <span className="truncate">· {t.account_name}</span>}
               </div>
             </div>
 
@@ -82,7 +84,7 @@ export function RecentTransactionsWidget({
                   {isIncome ? "+" : "-"} {formatCurrency(t.amount)}
                 </span>
 
-                {/* Status Toggle Pill para Despesas */}
+                {isIncome && t.date.slice(0, 10) > today && <span className="block text-xs text-[#64756a]">Prevista</span>}
                 {!isIncome && (
                   <button
                     type="button"

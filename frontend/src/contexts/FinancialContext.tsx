@@ -1,78 +1,43 @@
 import {
-  createContext,
   useCallback,
-  useContext,
-  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { api } from "../services/api";
+import { FinancialContext } from "../hooks/useFinancial";
+import { financeToday } from "../utils/formatters";
+import { cycleDates, periodForDate, shortDate } from "../utils/financialCycle";
 import { useAuth } from "./AuthContext";
-import type { FinancialSummary, Transaction, TransactionType } from "../types/models";
+import type { Transaction, TransactionType } from "../types/models";
 import { MONTH_NAMES } from "../constants/designSystem";
 
-interface FinancialContextValue {
-  // Período Global
-  selectedMonth: number;
-  selectedYear: number;
-  periodLabel: string;
-  nextMonth: () => void;
-  prevMonth: () => void;
-  setPeriod: (month: number, year: number) => void;
-  resetToCurrentMonth: () => void;
-
-  // Resumo Financeiro Global em Cache
-  summary: FinancialSummary | null;
-  isLoadingSummary: boolean;
-  refreshSummary: () => Promise<void>;
-
-  // Chave de Sincronização Global
-  refreshKey: number;
-  triggerRefresh: () => void;
-
-  // Estado do Modal Global de Transação
-  isTransactionModalOpen: boolean;
-  editingTransaction: Transaction | null;
-  defaultTransactionType: TransactionType;
-  openNewTransaction: (type?: TransactionType) => void;
-  openEditTransaction: (transaction: Transaction) => void;
-  closeTransactionModal: () => void;
-}
-
-const FinancialContext = createContext<FinancialContextValue | undefined>(undefined);
-
 export function FinancialProvider({ children }: { children: ReactNode }) {
-  const { signed } = useAuth();
-
-  // Inicialização do período (mês e ano correntes)
-  const [selectedMonth, setSelectedMonth] = useState<number>(() => {
-    const saved = localStorage.getItem("selected_month");
-    return saved ? Number(saved) : new Date().getMonth() + 1;
+  const { user } = useAuth();
+  const cycleDay = user?.cycle_day ?? 1;
+  const [{ month: selectedMonth, year: selectedYear }, selectPeriod] = useState(() => {
+    const month = Number(localStorage.getItem("selected_month"));
+    const year = Number(localStorage.getItem("selected_year"));
+    if (cycleDay === 1 && Number.isInteger(month) && month >= 1 && month <= 12 &&
+        Number.isInteger(year) && year >= 1 && year <= 9999) return { month, year };
+    return periodForDate(financeToday().iso, cycleDay);
   });
-
-  const [selectedYear, setSelectedYear] = useState<number>(() => {
-    const saved = localStorage.getItem("selected_year");
-    return saved ? Number(saved) : new Date().getFullYear();
-  });
+  const dates = useMemo(() => cycleDates(selectedMonth, selectedYear, cycleDay),
+    [selectedMonth, selectedYear, cycleDay]);
 
   // Modal Global
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [defaultTransactionType, setDefaultTransactionType] = useState<TransactionType>("expense");
 
-  // Sincronização e Resumo
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [summary, setSummary] = useState<FinancialSummary | null>(null);
-  const [isLoadingSummary, setIsLoadingSummary] = useState(false);
-
   // Persistir mês e ano no storage para conveniência
   const setPeriod = useCallback((month: number, year: number) => {
-    setSelectedMonth(month);
-    setSelectedYear(year);
-    localStorage.setItem("selected_month", String(month));
-    localStorage.setItem("selected_year", String(year));
-  }, []);
+    if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1 || year > 9999) return;
+    selectPeriod({ month, year });
+    if (cycleDay === 1) {
+      localStorage.setItem("selected_month", String(month));
+      localStorage.setItem("selected_year", String(year));
+    }
+  }, [cycleDay]);
 
   const nextMonth = useCallback(() => {
     if (selectedMonth === 12) {
@@ -91,16 +56,16 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
   }, [selectedMonth, selectedYear, setPeriod]);
 
   const resetToCurrentMonth = useCallback(() => {
-    const today = new Date();
-    setPeriod(today.getMonth() + 1, today.getFullYear());
-  }, [setPeriod]);
-
-  const triggerRefresh = useCallback(() => {
-    setRefreshKey((current) => current + 1);
-  }, []);
+    const today = periodForDate(financeToday().iso, cycleDay);
+    setPeriod(today.month, today.year);
+  }, [cycleDay, setPeriod]);
 
   // Modal Controls
-  const openNewTransaction = useCallback((type: TransactionType = "expense") => {
+  const [defaultRecurring, setDefaultRecurring] = useState(false);
+  const [defaultDate, setDefaultDate] = useState<string>();
+  const openNewTransaction = useCallback((type: TransactionType = "expense", recurring = false, date?: string) => {
+    setDefaultDate(date);
+    setDefaultRecurring(recurring);
     setEditingTransaction(null);
     setDefaultTransactionType(type);
     setIsTransactionModalOpen(true);
@@ -117,29 +82,6 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
     setEditingTransaction(null);
   }, []);
 
-  // Buscar Resumo Financeiro do Período
-  const refreshSummary = useCallback(async () => {
-    if (!signed) return;
-    try {
-      setIsLoadingSummary(true);
-      const response = await api.get<FinancialSummary>("/transactions/summary", {
-        params: { month: selectedMonth, year: selectedYear },
-      });
-      setSummary(response.data);
-    } catch (error) {
-      console.error("Erro ao carregar resumo financeiro:", error);
-    } finally {
-      setIsLoadingSummary(false);
-    }
-  }, [signed, selectedMonth, selectedYear]);
-
-  // Recarregar resumo quando o período ou a chave de sincronização mudam
-  useEffect(() => {
-    if (signed) {
-      void refreshSummary();
-    }
-  }, [signed, refreshSummary, refreshKey]);
-
   const periodLabel = useMemo(() => {
     const monthName = MONTH_NAMES[selectedMonth - 1] || "";
     return `${monthName} de ${selectedYear}`;
@@ -147,6 +89,9 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
+      cycleDay,
+      cycleRange: cycleDay === 1 ? "" : shortDate(dates[0]) + " a " + shortDate(dates[dates.length - 1]),
+      dates,
       selectedMonth,
       selectedYear,
       periodLabel,
@@ -154,19 +99,18 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
       prevMonth,
       setPeriod,
       resetToCurrentMonth,
-      summary,
-      isLoadingSummary,
-      refreshSummary,
-      refreshKey,
-      triggerRefresh,
       isTransactionModalOpen,
       editingTransaction,
       defaultTransactionType,
+      defaultRecurring,
+      defaultDate,
       openNewTransaction,
       openEditTransaction,
       closeTransactionModal,
     }),
     [
+      cycleDay,
+      dates,
       selectedMonth,
       selectedYear,
       periodLabel,
@@ -174,14 +118,11 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
       prevMonth,
       setPeriod,
       resetToCurrentMonth,
-      summary,
-      isLoadingSummary,
-      refreshSummary,
-      refreshKey,
-      triggerRefresh,
       isTransactionModalOpen,
       editingTransaction,
       defaultTransactionType,
+      defaultRecurring,
+      defaultDate,
       openNewTransaction,
       openEditTransaction,
       closeTransactionModal,
@@ -189,13 +130,4 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
   );
 
   return <FinancialContext.Provider value={value}>{children}</FinancialContext.Provider>;
-}
-
-// Hook de consumo
-export function useFinancial() {
-  const context = useContext(FinancialContext);
-  if (!context) {
-    throw new Error("useFinancial deve ser utilizado dentro de um FinancialProvider.");
-  }
-  return context;
 }

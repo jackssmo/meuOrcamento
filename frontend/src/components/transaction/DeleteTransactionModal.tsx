@@ -19,17 +19,17 @@ export function DeleteTransactionModal({
 }: DeleteTransactionModalProps) {
   if (!isOpen || !transaction) return null;
 
+  const hasSeriesId = Boolean(transaction.installment_group_id?.trim());
   const isInstallmentExpense =
     transaction.type === "expense" &&
     !transaction.is_fixed &&
     (transaction.installments || 1) > 1;
 
-  const isFixedIncome =
-    transaction.type === "income" && Boolean(transaction.is_fixed);
+  const recurring = Boolean(transaction.is_fixed);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#152e22]/50 backdrop-blur-xs animate-in fade-in duration-150 select-none">
-      <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-[#e8e1d5] space-y-4">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-2xl p-6 shadow-2xl border border-[#e8e1d5] space-y-4">
         {/* Cabeçalho do Modal */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -78,6 +78,12 @@ export function DeleteTransactionModal({
           )}
         </div>
 
+        {!hasSeriesId && (isInstallmentExpense || recurring) && (
+          <p className="text-xs text-[#b86214]">
+            Sem identificador de série, só é possível excluir este lançamento.
+          </p>
+        )}
+
         {/* Caso 1: Despesa Parcelada */}
         {isInstallmentExpense && (
           <div className="space-y-3 pt-1">
@@ -100,7 +106,8 @@ export function DeleteTransactionModal({
 
               <button
                 type="button"
-                disabled={isDeleting}
+                hidden={!hasSeriesId}
+                disabled={isDeleting || !hasSeriesId}
                 onClick={() => void onConfirm("series")}
                 className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-[#b33a3a] hover:bg-[#962e2e] rounded-xl transition-colors cursor-pointer text-left shadow-xs"
               >
@@ -110,13 +117,14 @@ export function DeleteTransactionModal({
           </div>
         )}
 
-        {/* Caso 2: Receita Fixa Recorrente */}
-        {isFixedIncome && (
+        {/* Caso 2: Recorrência */}
+        {recurring && (
           <div className="space-y-3 pt-1">
             <div className="flex items-start gap-2 p-2.5 rounded-lg bg-[#fef7ee] border border-[#f5dfc6] text-xs text-[#b86214]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Esta receita foi cadastrada como renda fixa mensal. Como deseja prosseguir?
+                {transaction.type === "income" ? "Esta receita é recorrente. Como deseja prosseguir?"
+                  : "Esta despesa é recorrente. Se encerrar a série, as próximas cobranças já pagas serão mantidas."}
               </span>
             </div>
 
@@ -127,23 +135,24 @@ export function DeleteTransactionModal({
                 onClick={() => void onConfirm()}
                 className="w-full py-2.5 px-4 text-xs font-semibold text-[#1b2920] bg-[#f4efe6] hover:bg-[#ede5d8] border border-[#ded7cb] rounded-xl transition-colors cursor-pointer text-left"
               >
-                Excluir apenas este mês
+                Excluir apenas esta ocorrência
               </button>
 
               <button
                 type="button"
-                disabled={isDeleting}
+                hidden={!hasSeriesId}
+                disabled={isDeleting || !hasSeriesId}
                 onClick={() => void onConfirm("series")}
                 className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-[#b33a3a] hover:bg-[#962e2e] rounded-xl transition-colors cursor-pointer text-left shadow-xs"
               >
-                Excluir esta e todas as receitas futuras
+                {transaction.type === "income" ? "Excluir esta e todas as receitas futuras" : "Excluir esta e as próximas despesas pendentes"}
               </button>
             </div>
           </div>
         )}
 
         {/* Caso 3: Lançamento Comum */}
-        {!isInstallmentExpense && !isFixedIncome && (
+        {!isInstallmentExpense && !recurring && (
           <div className="pt-2">
             <p className="text-xs text-[#64756a] leading-relaxed mb-4">
               Tem certeza que deseja apagar permanentemente este lançamento? O saldo e relatórios serão recalculados imediatamente.
@@ -172,7 +181,7 @@ export function DeleteTransactionModal({
         )}
 
         {/* Botão de Cancelar para os casos 1 e 2 */}
-        {(isInstallmentExpense || isFixedIncome) && (
+        {(isInstallmentExpense || recurring) && (
           <div className="pt-2 text-center border-t border-[#ede7dc]">
             <button
               type="button"

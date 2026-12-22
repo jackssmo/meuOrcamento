@@ -1,0 +1,84 @@
+.timeline {
+  container-type: inline-size;
+  color: #1b2920;
+  font-variant-numeric: tabular-nums;
+}
+.timeline .flow-in { color: #1b6e44 }
+.timeline .flow-out { color: #ae4640 }
+.timeline button:enabled { cursor: pointer }
+.timeline button:focus-visible, .balance-chart:focus-within { outline: 2px solid #236344; outline-offset: -2px }
+.flow-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.flow-summary > div {
+  background: white;
+  border: 1px solid #e8e1d5;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 15px 18px;
+  overflow-wrap: anywhere;
+}
+.flow-summary :is(dt, small) { display: block; font-size: 12px; color: #64756a; font-weight: 500 }
+.flow-summary dd { font-weight: 650; font-size: clamp(16px, 2cqw, 23px); margin-block: 3px; letter-spacing: -.025em }
+.calendar-layout { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) }
+@container (min-width: 910px) {
+  .calendar-layout { grid-template-columns: minmax(0, 1fr) minmax(296px, 30%) }
+}
+.day-detail { scroll-margin-top: 90px }
+@container (max-width: 909px) {
+  .day-detail { scroll-margin-bottom: min(38vh, 270px) }
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: #ede7dc;
+  border-block: 1px solid #ede7dc;
+}
+.month-grid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: white;
+  padding: 6px;
+  min-height: 100px;
+  color: #293b30;
+}
+.month-grid button:hover { background: #f9f8f4 }
+.month-grid button[aria-pressed=true] { background: #eef7f2; box-shadow: inset 0 0 0 2px #388460 }
+.month-grid .date-num { display: grid; place-items: center; width: 25px; height: 25px; font-size: 13px; font-weight: 600; border-radius: 50% }
+.month-grid button[aria-current=date] .date-num { background: #236344; color: white }
+.day-marks { display: grid; text-align: right; gap: 2px; margin-block: 3px }
+.day-marks i { font: 600 11px/1.4 "Segoe UI",system-ui,sans-serif; overflow-wrap: anywhere }
+.day-symbols { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: auto; color: #526679 }
+.flow-key { display: flex; flex-wrap: wrap; gap: 7px 16px; padding: 14px; font-size: 12px; color: #64756a }
+.flow-key span { display: inline-flex; align-items: center; gap: 4px }
+.flow-key i { background: currentColor; width: 7px; height: 7px; border-radius: 50% }
+.flow-periods { display: inline-flex; border-radius: 12px; padding: 3px; background: #f1ece3; gap: 2px; max-width: 100% }
+.timeline .flow-periods button { color: #536159; font-size: 13px; font-weight: 600; border-radius: 9px; min-height: 36px; padding: 5px 13px }
+.timeline .flow-periods button[aria-pressed=true] { background: #236344; color: white; box-shadow: var(--shadow) }
+.balance-chart { height: clamp(150px, 22cqw, 235px); position: relative; margin: 28px 14px 20px 56px }
+.balance-chart span { position: absolute; transform: translateY(-50%); right: calc(100% + 8px); white-space: nowrap; color: #64756a; font-size: 11px }
+.balance-chart svg, .balance-chart input { position: absolute; inset: 0; width: 100%; height: 100%; fill: none }
+.balance-chart :is(line, polyline) { vector-effect: non-scaling-stroke; stroke-linejoin: round }
+.balance-chart input { cursor: crosshair; opacity: 0; margin: 0; touch-action: pan-y }
+.balance-chart i { position: absolute; border: 2px solid white; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%,-50%) }
+@container (max-width: 579px) {
+  .flow-summary { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .flow-summary > div { padding: 10px }
+  .flow-summary > div:last-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px }
+  .flow-summary > div:last-child small { width: 100% }
+  .month-grid button { min-height: 64px; padding: 4px 1px; align-items: center }
+  .day-marks { display: flex; justify-content: center; gap: 3px }
+  .day-marks i { background: currentColor; width: 6px; height: 6px; font-size: 0; border-radius: 50% }
+  .day-symbols { gap: 2px }
+  .day-symbols svg { width: min(3.45cqw, 13px); height: 12px }
+  .flow-key { padding: 12px 9px; gap: 6px 10px; font-size: 11px }
+  .timeline .flow-periods button { padding-inline: clamp(5px, 2cqw, 10px); font-size: 12px }
+  .timeline > header .flow-periods { width: 100% }
+  .timeline > header .flow-periods button { flex: 1; white-space: nowrap }
+  .timeline > header .flow-periods + a { display: none }
+}

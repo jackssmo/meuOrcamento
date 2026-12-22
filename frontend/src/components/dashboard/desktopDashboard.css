@@ -1,0 +1,88 @@
+@media (min-width: 64rem) {
+  .desk-dashboard { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); font-size: 14px }
+  .desk-panel {
+    background: white;
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+    overflow: hidden;
+  }
+  .desk-panel h2 { font-size: 16px; font-weight: 650; letter-spacing: -.025em }
+  .desk-summary { padding: 20px 23px 22px; color: var(--forest-deep) }
+  .desk-summary h2, .desk-summary dt { font-weight: 500; color: var(--text-muted); font-size: 13px; letter-spacing: 0 }
+  .desk-summary > strong { font-size: clamp(30px, 2.65vw, 42px); display: block; margin: 4px 0 13px; letter-spacing: -.04em; line-height: 1.25 }
+  .desk-chips, .desk-chips span { display: flex; align-items: center; gap: 9px; flex-wrap: wrap }
+  .desk-chips span { font-size: 12px; gap: 6px; color: var(--text-muted); border-radius: 16px; background: var(--bg-main); border: 1px solid var(--border-light); padding: 4px 10px }
+  .desk-chips svg { color: var(--emerald-income) }
+  .desk-chips span + span svg { color: var(--amber-pending) }
+  .desk-chips b { font-weight: 600; color: var(--text-heading) }
+  .desk-summary dl { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border-light); margin-top: 19px; padding-top: 18px }
+  .desk-summary dl div { min-width: 0; overflow-wrap: anywhere }
+  .desk-summary dl div + div { border-left: 1px solid var(--border-light); padding-left: 1.5vw }
+  .desk-summary dd { font-size: clamp(18px, 1.55vw, 26px); font-weight: 650; margin-top: 3px; letter-spacing: -.035em }
+  .desk-summary .income { color: var(--emerald-income) }
+  .desk-summary .expense { color: var(--terracotta-expense) }
+  .desk-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 17px;
+    border-radius: 10px;
+    background: var(--emerald-bg);
+    border: 1px solid var(--emerald-border);
+    color: var(--emerald-income);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .desk-notice.pending { background: var(--amber-bg); border-color: var(--amber-border); color: #945010 }
+  .desk-notice a, .desk-panel header :is(a,button) { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; font-size: 13px; font-weight: 500 }
+  .desk-notice a:hover, .desk-panel header a:hover { text-decoration: underline }
+  .desk-panel header a { color: var(--moss-primary) }
+  .desk-analysis, .desk-activity { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px }
+  .desk-activity { grid-template-columns: minmax(0,1.55fr) minmax(330px,1fr); align-items: start }
+  .desk-panel > header { padding: 0 20px; min-height: 58px; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .desk-panel header button { color: var(--text-muted); font-size: 12px }
+  .desk-panel header button:hover { color: var(--moss-primary) }
+  .desk-switch { display: flex; background: var(--bg-subtle); border-radius: 8px; padding: 3px }
+  .desk-switch button { padding: 4px 10px; border-radius: 6px }
+  .desk-switch button[aria-pressed=true] { background: white; box-shadow: var(--shadow); color: var(--moss-primary); font-weight: 650 }
+  .desk-empty { min-height: 300px; display: grid; place-items: center; color: var(--text-muted); font-size: 13px }
+  .category-rows { max-height: 340px; overflow-y: auto; padding: 7px 20px }
+  .category-rows li, .goal-row { display: flex; align-items: center; gap: 13px; padding: 8px 0 }
+  .goal-row { padding: 16px 20px }
+  .goal-row + .goal-row { border-top: 1px solid var(--border-light) }
+  .category-rows li > span, .goal-row > span { flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--emerald-bg); display: grid; place-items: center; color: var(--moss-primary) }
+  :is(.category-rows li, .goal-row) > div { flex: 1; min-width: 0 }
+  :is(.category-rows li, .goal-row) > div > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px }
+  :is(.category-rows li, .goal-row) strong { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  :is(.category-rows li, .goal-row) b { font-weight: 650; white-space: nowrap }
+  :is(.category-rows li, .goal-row) small { color: var(--text-muted); font-weight: 500; min-width: 30px; text-align: right }
+  .desk-dashboard progress { flex: 1; min-width: 0; height: 5px; border: 0; appearance: none; background: var(--bg-parchment); border-radius: 6px; overflow: hidden }
+  .desk-dashboard progress::-webkit-progress-bar { background: var(--bg-parchment) }
+  .desk-dashboard progress::-webkit-progress-value { background: var(--moss-primary); border-radius: 6px }
+  .desk-dashboard progress::-moz-progress-bar { background: var(--moss-primary); border-radius: 6px }
+  .desk-annual { padding: 20px }
+  .desk-annual > div > div:first-child { flex-wrap: wrap }
+  .desk-annual svg { min-height: 130px }
+}
+
+/* Gráfico usado nas duas versões */
+.day-chart { padding: 18px 21px; color: var(--text-muted); font-size: 12px }
+.day-legend, .day-legend span { display: flex; align-items: center; gap: 18px }
+.day-legend span { gap: 7px }
+.day-legend span::before { content: ""; width: 20px; border-top: 3px solid var(--moss-primary) }
+.day-legend span + span::before { border-top: 2px dashed #99a99f }
+.day-plot { height: 200px; position: relative; margin: 16px 6px 35px 55px }
+.day-plot svg, .day-plot input { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+.day-plot polyline { fill: none; stroke-width: 2.6px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke }
+.day-plot input { opacity: 0; cursor: crosshair }
+.day-plot:focus-within { outline: 2px solid var(--moss-ring) }
+.day-plot span { position: absolute; font-size: 11px }
+.day-axis { right: 0; left: -55px; text-align: right; transform: translateY(-50%); padding-right: calc(100% + 10px); white-space: nowrap }
+.day-axis::after { content: ""; position: absolute; left: 55px; right: 0; top: 50%; border-top: 1px dashed var(--border-light) }
+.day-tick { top: calc(100% + 6px); transform: translateX(-50%) }
+.day-dot { width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: var(--moss-primary); transform: translate(-50%,-50%); box-shadow: 0 0 0 2px var(--moss-ring) }
+.day-caption { display: flex; gap: 6px; flex-wrap: wrap }
+.day-caption strong { color: var(--moss-primary) }
+.day-caption span { margin-left: auto }

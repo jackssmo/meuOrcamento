@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import {PersonalPanels} from "../components/dashboard/PersonalPanels";
+import { BudgetWidget } from "../components/planning/BudgetSummary";
+import { ReminderNotice } from "../components/planning/RecurrencesTab";
+import { useAnnualReport, useCards, useMonthlyReport, useSummary, useTransactions } from "../hooks/useFinancialQueries";
+import { useTogglePayment } from "../hooks/useFinancialMutations";
+import { FinancialRequestStatus } from "../components/ui/FinancialRequestStatus";
+import { BalanceChart, Goals } from "../components/dashboard/DashboardPanels";
+import { MobileSummary } from "../components/dashboard/MobileSummary";
+import { cardReport } from "../utils/cardReport";
+import { DesktopDashboard } from "../components/dashboard/DesktopDashboard";
+import { useDesktop } from "../hooks/useDesktop";
 import { Link } from "react-router-dom";
 import {
-  TrendingUp,
-  TrendingDown,
-  Wallet,
   ArrowRight,
+  Bell,
   PieChart,
 } from "lucide-react";
-import toast from "react-hot-toast";
-import { api } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useFinancial } from "../hooks/useFinancial";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -17,13 +23,22 @@ import { AnnualEvolutionChart } from "../components/dashboard/AnnualEvolutionCha
 import { CategoryDistribution } from "../components/dashboard/CategoryDistribution";
 import { CreditCardsWidget } from "../components/dashboard/CreditCardsWidget";
 import { RecentTransactionsWidget } from "../components/dashboard/RecentTransactionsWidget";
-import type {
-  Transaction,
-  CardItem,
-  MonthlyHistoryItem,
-} from "../types/models";
+function AnnualHistory() {
+  const { selectedMonth, selectedYear, setPeriod } = useFinancial();
+  const history = useAnnualReport(selectedYear);
+  if (!history.data || history.isError) return <FinancialRequestStatus queries={[history]} />;
+  return (
+    <AnnualEvolutionChart
+      data={history.data.monthly}
+      selectedMonth={selectedMonth}
+      selectedYear={selectedYear}
+      onSelectMonth={month => setPeriod(month, selectedYear)}
+    />
+  );
+}
 
 export function Dashboard() {
+  const desktop = useDesktop();
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(" ")[0] : "Usuário";
 
@@ -31,335 +46,116 @@ export function Dashboard() {
     selectedMonth,
     selectedYear,
     periodLabel,
-    setPeriod,
-    refreshKey,
-    triggerRefresh,
+    cycleRange,
     openEditTransaction,
   } = useFinancial();
 
-  // Estados locais da página
-  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
-  const [monthlyHistory, setMonthlyHistory] = useState<MonthlyHistoryItem[]>([]);
-  const [cardsList, setCardsList] = useState<CardItem[]>([]);
-  const [categoryTotals, setCategoryTotals] = useState<Record<string, number>>({});
-  const [cardTotals, setCardTotals] = useState<Record<string, number>>({});
-  const [cardUnpaidTotals, setCardUnpaidTotals] = useState<Record<string, number>>({});
-  const [summary, setSummary] = useState({
-    totalIncome: 0,
-    totalExpense: 0,
-    paidExpense: 0,
-    pendingExpense: 0,
-    balance: 0,
-    realizedBalance: 0,
+  const summaryQuery = useSummary(selectedMonth, selectedYear);
+  const report = useMonthlyReport(selectedMonth, selectedYear);
+  const cardQuery = useCards();
+  const transactions = useTransactions({
+    month: selectedMonth, year: selectedYear, page: 1, pageSize: 6, sort: "recent", onlyFirstInstallment: true,
   });
-  const [isLoading, setIsLoading] = useState(true);
+  const handleTogglePaid = useTogglePayment();
 
-  // Carregar dados de resumo e transações do mês selecionado
-  const loadDashboardData = useCallback(async () => {
-    try {
-      setIsLoading(true);
+  if (!summaryQuery.data || !report.data || summaryQuery.isError || report.isError) {
+    return <FinancialRequestStatus queries={[summaryQuery, report]} />;
+  }
+  const summary = summaryQuery.data;
+  const { daily, byCategory, byCard } = report.data;
+  const categoryTotals = Object.fromEntries(
+    byCategory.filter(item => item.type === "expense").map(item => [item.category, Number(item.total)]),
+  );
+  const bills = cardReport(byCard);
+  const annual = <AnnualHistory />;
 
-      const [summaryRes, transactionsRes, cardsRes, reportRes] = await Promise.all([
-        api.get("/transactions/summary", {
-          params: { month: selectedMonth, year: selectedYear },
-        }),
-        api.get("/transactions", {
-          params: {
-            month: selectedMonth,
-            year: selectedYear,
-            sort: "recent",
-            onlyFirstInstallment: true,
-            page: 1,
-            pageSize: 6,
-          },
-        }),
-        api.get<CardItem[]>("/financial/cards"),
-        api.get("/financial/reports/monthly", {
-          params: { month: selectedMonth, year: selectedYear },
-        }),
-      ]);
-
-      setSummary(summaryRes.data);
-      setRecentTransactions(transactionsRes.data.data || []);
-      setCardsList(cardsRes.data || []);
-
-      if (reportRes.data) {
-        // byCategory é um array [{category, type, total}] — converter para Record<string, number>
-        // filtrando apenas type === 'expense' e convertendo total (MySQL pode retornar string)
-        const rawCategories: Array<{ category: string; type: string; total: string | number }> =
-          reportRes.data.byCategory || [];
-        const catMap: Record<string, number> = {};
-        for (const item of rawCategories) {
-          if (item.type === "expense") {
-            const key = item.category;
-            catMap[key] = (catMap[key] || 0) + Number(item.total);
-          }
+  const recent = (
+    <Card padding="md">
+      <CardHeader
+        title="Transações Recentes"
+        subtitle={`Lançamentos de ${periodLabel}`}
+        action={
+          <Link
+            to="/transactions"
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#236344] hover:underline"
+          >
+            <span>Ver todas</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         }
-        setCategoryTotals(catMap);
+      />
 
-        // byCard também é um array [{card, total, ...}] — converter para Record<string, number>
-        const rawCards: Array<{ card: string; total: string | number }> =
-          reportRes.data.byCard || [];
-        const cardMap: Record<string, number> = {};
-        for (const item of rawCards) {
-          cardMap[item.card] = Number(item.total);
+      {!transactions.data || transactions.isError ? <FinancialRequestStatus queries={[transactions]} /> : <RecentTransactionsWidget
+        transactions={transactions.data.data}
+        onTogglePaid={handleTogglePaid}
+        onEdit={openEditTransaction}
+      />}
+    </Card>
+  );
+
+  const cards = (
+    <Card padding="md">
+      <CardHeader
+        title="Cartões e Limites"
+        subtitle="Faturas do mês e limite disponível"
+        action={
+          <Link
+            to="/planning"
+            className="text-xs font-bold text-[#236344] hover:underline"
+          >
+            Gerenciar
+          </Link>
         }
-        setCardTotals(cardMap);
-      }
-    } catch (error) {
-      console.error("Erro ao carregar dados do dashboard:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [selectedMonth, selectedYear]);
+      />
 
-  // Carregar histórico anual para o gráfico SVG
-  const loadAnnualHistory = useCallback(async () => {
-    try {
-      const response = await api.get("/financial/reports/monthly", {
-        params: { year: selectedYear },
-      });
-      if (response.data?.monthly) {
-        setMonthlyHistory(response.data.monthly);
-      }
-    } catch (error) {
-      console.error("Erro ao carregar histórico anual:", error);
-    }
-  }, [selectedYear]);
+      {!cardQuery.data || cardQuery.isError ? <FinancialRequestStatus queries={[cardQuery]} /> : <CreditCardsWidget
+        cards={cardQuery.data}
+        cardTotals={bills.total}
+        cardUnpaidTotals={bills.pending}
+        selectedMonth={selectedMonth}
+        selectedYear={selectedYear}
+      />}
+    </Card>
+  );
 
-  // Calcular totais de despesas não pagas por cartão para a fatura
-  const loadCardUnpaidTotals = useCallback(async () => {
-    try {
-      const response = await api.get("/transactions", {
-        params: {
-          month: selectedMonth,
-          year: selectedYear,
-          type: "expense",
-          status: "pending",
-          pageSize: 100,
-        },
-      });
-      const pending: Transaction[] = response.data?.data || [];
-      const totals: Record<string, number> = {};
-      for (const t of pending) {
-        if (t.card) {
-          totals[t.card] = (totals[t.card] || 0) + Number(t.amount);
-        }
-      }
-      setCardUnpaidTotals(totals);
-    } catch (error) {
-      console.error("Erro ao calcular despesas pendentes por cartão:", error);
-    }
-  }, [selectedMonth, selectedYear]);
-
-  // Efeito de busca geral reagindo ao período e à chave de atualização
-  useEffect(() => {
-    void loadDashboardData();
-    void loadCardUnpaidTotals();
-  }, [loadDashboardData, loadCardUnpaidTotals, refreshKey]);
-
-  useEffect(() => {
-    void loadAnnualHistory();
-  }, [loadAnnualHistory, refreshKey]);
-
-  // Alternância rápida de pagamento na prévia de transações
-  async function handleTogglePaid(transaction: Transaction) {
-    const nextStatus = !transaction.is_paid;
-    try {
-      await api.patch(`/transactions/${transaction.id}/payment`, {
-        is_paid: nextStatus,
-      });
-      toast.success(
-        nextStatus ? "Transação marcada como paga!" : "Transação marcada como pendente!"
-      );
-      triggerRefresh();
-    } catch {
-      toast.error("Não foi possível atualizar o status de pagamento.");
-    }
+  if (desktop) {
+    return (
+      <DesktopDashboard summary={summary} categories={categoryTotals} daily={daily}
+        annual={annual} recent={recent} cards={cards} />
+    );
   }
 
   return (
-    <div
-      className={`space-y-6 sm:space-y-8 animate-in fade-in duration-150 transition-opacity ${
-        isLoading ? "opacity-85 pointer-events-none" : "opacity-100"
-      }`}
-    >
-      {/* 1. Header de Boas-Vindas */}
-      <div className="pb-2 border-b border-[#e8e1d5]">
-        <h2 className="text-xl sm:text-2xl font-bold text-[#1b2920] tracking-tight">
-          Olá, {userName}
-        </h2>
-        <p className="text-xs sm:text-sm text-[#64756a] mt-0.5">
-          Acompanhe o fluxo financeiro de <span className="font-semibold text-[#1b2920]">{periodLabel}</span>.
-        </p>
+    <div className="mobile-overview space-y-4 sm:space-y-5 animate-in fade-in duration-150">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold tracking-tight">Olá, {userName}</h2>
+          <div className="flex items-center gap-3 text-[#236344]">
+            <Link to="/transactions?tools=notices" aria-label="Central de notificações" className="p-1"><Bell size={18} /></Link>
+            <Link to="/reports" className="inline-flex items-center gap-1.5 text-sm font-semibold">
+              <PieChart size={16} /> Relatórios
+            </Link>
+          </div>
+        </div>
+        <p className="mt-0.5 text-sm text-[#64756a]">{periodLabel}</p>
+        {cycleRange && <Link className="text-xs font-semibold text-[#236344]" to="/settings?tab=preferences">Ciclo de {cycleRange}</Link>}
       </div>
-
-      {/* 2. Resumo Financeiro Mensal: 3 Cards Editoriais com Hierarquia Visual */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-        {/* Card Receitas */}
-        <Card padding="md" className="relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#64756a]">
-                Receitas do Mês
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-[#1b6e44] tabular-nums mt-1.5">
-                {formatCurrency(summary.totalIncome)}
-              </h3>
-              <p className="text-[11px] text-[#64756a] mt-2 font-medium">
-                Entradas confirmadas no período
-              </p>
-            </div>
-            <div className="grid place-items-center w-10 h-10 rounded-xl bg-[#eef7f2] border border-[#c2ded0] text-[#1b6e44] shrink-0">
-              <TrendingUp className="w-5 h-5 stroke-[2.2]" />
-            </div>
-          </div>
-          <div className="absolute bottom-0 inset-x-0 h-1 bg-[#1b6e44]/40" />
-        </Card>
-
-        {/* Card Despesas com Pagas vs Pendentes */}
-        <Card padding="md" className="relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div className="w-full min-w-0 pr-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#64756a]">
-                Despesas do Mês
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-[#b33a3a] tabular-nums mt-1.5">
-                {formatCurrency(summary.totalExpense)}
-              </h3>
-
-              {/* Status Pills */}
-              <div className="flex flex-wrap gap-1.5 mt-2.5">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#eef7f2] text-[#1b6e44] border border-[#c2ded0] tabular-nums">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#1b6e44]" />
-                  Pagas: {formatCurrency(summary.paidExpense)}
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#fef7ee] text-[#b86214] border border-[#f5dfc6] tabular-nums">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#b86214]" />
-                  Pendentes: {formatCurrency(summary.pendingExpense)}
-                </span>
-              </div>
-            </div>
-            <div className="grid place-items-center w-10 h-10 rounded-xl bg-[#fdf4f4] border border-[#f5cece] text-[#b33a3a] shrink-0">
-              <TrendingDown className="w-5 h-5 stroke-[2.2]" />
-            </div>
-          </div>
-          <div className="absolute bottom-0 inset-x-0 h-1 bg-[#b33a3a]/40" />
-        </Card>
-
-        {/* Card Saldo do Mês */}
-        <Card padding="md" className="relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#64756a]">
-                Saldo do Mês
-              </span>
-              <h3
-                className={`text-2xl sm:text-3xl font-bold tabular-nums mt-1.5 ${
-                  summary.balance >= 0 ? "text-[#236344]" : "text-[#b33a3a]"
-                }`}
-              >
-                {formatCurrency(summary.balance)}
-              </h3>
-              <p className="text-[11px] text-[#64756a] mt-2 font-medium tabular-nums">
-                Realizado:{" "}
-                <span className="font-bold text-[#1b2920]">
-                  {formatCurrency(summary.realizedBalance)}
-                </span>{" "}
-                (já liquidado)
-              </p>
-            </div>
-            <div className="grid place-items-center w-10 h-10 rounded-xl bg-[#f4efe6] border border-[#ded7cb] text-[#236344] shrink-0">
-              <Wallet className="w-5 h-5 stroke-[2]" />
-            </div>
-          </div>
-          <div
-            className={`absolute bottom-0 inset-x-0 h-1 ${
-              summary.balance >= 0 ? "bg-[#236344]/40" : "bg-[#b33a3a]/40"
-            }`}
-          />
-        </Card>
-      </div>
-
-      {/* 3. Gráfico SVG Puro de Evolução Anual Interativo */}
-      <Card padding="md">
-        <AnnualEvolutionChart
-          data={monthlyHistory}
-          selectedMonth={selectedMonth}
-          selectedYear={selectedYear}
-          onSelectMonth={(m) => setPeriod(m, selectedYear)}
+      <MobileSummary summary={summary} />
+      <PersonalPanels device="mobile" balance={summary.currentBalance} panels={{
+        Lembretes:<ReminderNotice/>,Evolução:<BalanceChart daily={daily} annual={annual}/>,
+        Recentes:recent,Categorias:<Card padding="md">
+        <CardHeader
+          title="Despesas por Categoria"
+          subtitle={formatCurrency(summary.totalExpense)}
+          action={<PieChart className="w-4 h-4 text-[#64756a]" />}
         />
-      </Card>
 
-      {/* 4. Grid de Conteúdo Principal: Transações Recentes + Cartões & Categorias */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
-        {/* Coluna da Esquerda (2/3): Transações Recentes do Mês */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card padding="md">
-            <CardHeader
-              title="Transações Recentes"
-              subtitle={`Lançamentos de ${periodLabel}`}
-              action={
-                <Link
-                  to="/transactions"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#236344] hover:underline"
-                >
-                  <span>Ver todas</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              }
-            />
-
-            <RecentTransactionsWidget
-              transactions={recentTransactions}
-              onTogglePaid={handleTogglePaid}
-              onEdit={openEditTransaction}
-            />
-          </Card>
-        </div>
-
-        {/* Coluna da Direita (1/3): Categorias e Cartões de Crédito */}
-        <div className="space-y-6">
-          {/* Gastos por Categoria com Donut SVG */}
-          <Card padding="md">
-            <CardHeader
-              title="Despesas por Categoria"
-              subtitle={formatCurrency(summary.totalExpense)}
-              action={<PieChart className="w-4 h-4 text-[#64756a]" />}
-            />
-
-            <CategoryDistribution
-              categoryTotals={categoryTotals}
-              totalExpense={summary.totalExpense}
-            />
-          </Card>
-
-          {/* Cartões de Crédito e Faturas */}
-          <Card padding="md">
-            <CardHeader
-              title="Cartões e Limites"
-              subtitle="Controle de faturas e limite"
-              action={
-                <Link
-                  to="/planning"
-                  className="text-xs font-bold text-[#236344] hover:underline"
-                >
-                  Gerenciar
-                </Link>
-              }
-            />
-
-            <CreditCardsWidget
-              cards={cardsList}
-              cardTotals={cardTotals}
-              cardUnpaidTotals={cardUnpaidTotals}
-              selectedMonth={selectedMonth}
-              selectedYear={selectedYear}
-              onRefresh={triggerRefresh}
-            />
-          </Card>
-        </div>
-      </div>
+        <CategoryDistribution
+          categoryTotals={categoryTotals}
+          totalExpense={summary.totalExpense}
+        />
+      </Card>,Orçamentos:<BudgetWidget/>,Metas:<Goals/>,Cartões:cards
+      }}/>
     </div>
   );
 }

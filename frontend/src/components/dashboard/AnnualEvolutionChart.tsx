@@ -146,6 +146,7 @@ export function AnnualEvolutionChart({
                 onMouseLeave={() => setHoveredMonth(null)}
                 className="transition-opacity duration-150"
               >
+                <rect className="lg:hidden" x={groupX} y={0} width={barGroupWidth} height={height} fill="transparent" />
                 {/* Destaque do Fundo do Mês Selecionado ou Hover */}
                 {(isSelected || isHovered) && (
                   <rect
