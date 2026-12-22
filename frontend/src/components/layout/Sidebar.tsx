@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ArrowLeftRight,
-  Target,
+  Target, PieChart,
   SlidersHorizontal,
   Plus,
   ChevronLeft,
@@ -23,6 +23,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Visão Geral", icon: LayoutDashboard },
   { to: "/transactions", label: "Transações", icon: ArrowLeftRight },
+  { to: "/reports", label: "Relatórios", icon: PieChart },
   { to: "/planning", label: "Planejamento", icon: Target },
   { to: "/settings", label: "Conta e Ajustes", icon: SlidersHorizontal },
 ];

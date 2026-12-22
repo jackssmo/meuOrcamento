@@ -9,16 +9,17 @@ const PAGE_METADATA: Record<string, { title: string; subtitle: string }> = {
     title: "Visão Geral",
     subtitle: "Acompanhe seus indicadores financeiros e fluxo mensal.",
   },
+  "/reports": { title: "Relatórios", subtitle: "Compare períodos e acompanhe o patrimônio financeiro." },
   "/transactions": {
-    title: "Transações",
+    title: "Extrato",
     subtitle: "Extrato detalhado, filtros avançados e controle de faturas.",
   },
   "/planning": {
-    title: "Planejamento",
-    subtitle: "Gerencie cartões e metas de poupança.",
+    title: "Planejar",
+    subtitle: "Gerencie orçamentos, cartões, recorrências e metas.",
   },
   "/settings": {
-    title: "Conta e Ajustes",
+    title: "Ajustes",
     subtitle: "Gerencie suas informações pessoais e categorias.",
   },
 };
@@ -28,14 +29,15 @@ export function TopHeader() {
   const { openNewTransaction } = useFinancial();
   const { user } = useAuth();
 
+  const tab = location.pathname === "/planning" && new URLSearchParams(location.search).get("tab");
   const metadata = PAGE_METADATA[location.pathname] || {
     title: "Meu Orçamento",
     subtitle: "Gestão financeira pessoal com clareza.",
   };
 
   return (
-    <header className="sticky top-0 z-20 bg-[#fbf9f4]/90 backdrop-blur-md border-b border-[#e8e1d5] px-4 sm:px-6 md:px-8 py-3.5 transition-all">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <header className="mobile-heading sticky top-0 z-20 bg-[#fbf9f4]/90 backdrop-blur-md border-b border-[#e8e1d5] px-4 sm:px-6 md:px-8 py-3.5 transition-all">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
         {/* Lado Esquerdo: Título da Página (Desktop) / Marca (Mobile) */}
         <div>
           {/* Mobile Brand */}
@@ -60,7 +62,7 @@ export function TopHeader() {
         {/* Lado Direito: Seletor de Período e Ações */}
         <div className="flex items-center gap-2.5 sm:gap-3">
           {/* Seletor Global de Período */}
-          <PeriodSelector compact />
+          {location.pathname !== "/personal" && location.pathname !== "/reports" && tab !== "forecast" && <PeriodSelector compact calendar={tab === "calendar"} />}
 
           {/* Botão de Lançamento no Desktop */}
           <button

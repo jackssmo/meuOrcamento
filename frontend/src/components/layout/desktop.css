@@ -1,0 +1,105 @@
+@media (min-width: 64rem) {
+  .desk-shell {
+    --rail: 244px;
+    --gutter: clamp(20px, 2vw, 36px);
+    --shadow: 0 1px 3px rgb(21 46 34 / 8%);
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    align-items: start;
+    min-height: 100vh;
+    color: var(--text-heading);
+    background: var(--bg-main);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .desk-shell.is-collapsed { --rail: 72px }
+  .desk-shell :is(button,input,select,textarea) { font-family: inherit }
+  .desk-shell main button { font-size: 13px; font-weight: 500 }
+  .desk-shell main .desk-switch button { font-size: 12px }
+  .desk-shell button:enabled { cursor: pointer }
+  .desk-shell :focus-visible { outline: 2px solid var(--moss-primary); outline-offset: 2px }
+  .desk-content { width: 100%; max-width: 1560px; margin-inline: auto; padding: 0 var(--gutter) 48px; min-width: 0 }
+  .desk-nav {
+    height: 100dvh;
+    background: white;
+    border-right: 1px solid var(--border-light);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk-brand, .desk-nav footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    color: var(--forest-deep);
+  }
+  .desk-brand { border-bottom: 1px solid var(--border-light); min-height: 72px; position: relative }
+  .desk-brand a, .desk-nav footer a { display: flex; align-items: center; gap: 10px; min-width: 0 }
+  .desk-brand a { font-size: 17px; font-weight: 700; letter-spacing: -.55px }
+  .desk-brand span, .desk-nav footer span {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--moss-primary);
+    color: white;
+  }
+  .desk-nav button { display: grid; place-items: center; color: var(--text-muted); border-radius: 8px; width: 28px; height: 28px; flex: none }
+  .desk-nav nav { overflow-y: auto; padding: 16px 12px; flex: 1 }
+  .desk-nav nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: 9px;
+    color: #506459;
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 3px;
+  }
+  .desk-nav nav .desk-search {
+    border: 1px solid var(--border-light);
+    background: var(--bg-main);
+    font-size: 12px;
+    gap: 8px;
+    font-weight: 400;
+    padding: 10px;
+  }
+  .desk-search kbd { margin-left: auto; background: white; border: 1px solid var(--border-light); padding: 1px 5px; border-radius: 5px; font-family: inherit; font-size: 11px }
+  .desk-nav nav a:hover, .desk-nav button:hover { background: var(--bg-subtle); color: var(--forest-deep) }
+  .desk-nav nav a[aria-current] { background: var(--emerald-bg); color: var(--moss-primary); font-weight: 650 }
+  .desk-nav section { margin-top: 26px }
+  .desk-nav h2 { padding: 0 12px 9px; color: var(--text-muted); font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .12em }
+  .desk-nav footer { border-top: 1px solid var(--border-light); gap: 6px }
+  .desk-nav footer span { font-size: 14px; font-weight: 600; border-radius: 50%; background: var(--forest-deep) }
+  .desk-nav footer div { min-width: 0 }
+  .desk-nav footer :is(small,strong) { display: block; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+  .desk-nav footer small { font-size: 11px; color: var(--text-muted) }
+  .is-collapsed .desk-brand button { position: absolute; right: -13px; border: 1px solid var(--border-light); background: white }
+  .is-collapsed .desk-nav :is(.desk-brand,nav a,footer) { justify-content: center }
+  .is-collapsed .desk-nav footer { flex-direction: column }
+  .desk-header, .desk-actions { display: flex; justify-content: space-between; align-items: center; gap: 14px }
+  .desk-header { padding: 23px 0; position: relative; z-index: 20 }
+  .desk-header p { color: var(--text-muted); font-size: 13px; font-weight: 500 }
+  .desk-header h1 { font-size: clamp(23px, 1.85vw, 30px); letter-spacing: -.035em; font-weight: 650; line-height: 1.35 }
+  .desk-header .btn-primary { height: 38px; padding-inline: 15px; font-size: 13px; font-weight: 600 }
+  .desk-actions > div > div:first-child { background: transparent; border: 0; box-shadow: none; padding: 0; gap: 5px }
+  .desk-actions > div > div:first-child button {
+    height: 38px;
+    background: white;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border-light);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .desk-actions > div > div:first-child button:hover { background: var(--bg-subtle) }
+  .desk-shell main .desk-card { border-radius: 13px; box-shadow: var(--shadow) }
+  .desk-shell main .bespoke-input { font-size: 14px }
+  .desk-shell main :is(.btn-primary,.btn-secondary) { font-size: 13px; font-weight: 600 }
+  .desk-shell main > .desk-page { max-width: none }
+  .desk-page > .desk-card { margin-bottom: 18px }
+}
