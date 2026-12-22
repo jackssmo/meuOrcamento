@@ -1,0 +1,10 @@
+{
+  "name": "meu-orcamento-fullstack",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently --kill-others --names \"API,Web\" --prefix-colors \"cyan,green\" \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}
