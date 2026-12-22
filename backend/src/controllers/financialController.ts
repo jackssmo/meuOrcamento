@@ -1,15 +1,17 @@
 import { Response } from 'express';
+import { readAccounts, removeAccount } from '../repositories/AccountRepository';
+import { createGoal, updateGoal, moveGoalFunds, readGoalHistory, type MovementKind } from '../repositories/GoalRepository';
 import db from '../config/db';
 import { AuthRequest } from '../middleware/auth.middleware';
 import type { QueryResultRow } from 'pg';
-import { financialSchemas, FinancialResource } from '../validators/financial.schema';
+import { cardPatch, financialSchemas, FinancialResource, goalPatch, goalMovementSchema } from '../validators/financial.schema';
 
 type Resource = 'cards' | 'accounts' | 'categories' | 'budgets' | 'goals';
 
 const resourceConfig = {
   cards: {
     table: 'cards',
-    columns: ['name', 'credit_limit'],
+    columns: ['name', 'credit_limit', 'closing_day', 'due_day'],
     required: ['name'],
   },
   accounts: {
@@ -24,14 +26,10 @@ const resourceConfig = {
   },
   budgets: {
     table: 'budgets',
-    columns: ['category', 'month', 'year', 'amount'],
+    columns: ['category', 'month', 'year', 'amount', 'rollover'],
     required: ['category', 'month', 'year', 'amount'],
   },
-  goals: {
-    table: 'goals',
-    columns: ['name', 'target_amount', 'current_amount', 'deadline'],
-    required: ['name', 'target_amount'],
-  },
+  goals: { table: 'goals' },
 } as const;
 
 function getUserId(req: AuthRequest): number | null {
@@ -40,11 +38,38 @@ function getUserId(req: AuthRequest): number | null {
 
 function parseResourceBody(resource: Resource, body: unknown, partial = false): Record<string, unknown> {
   const schema = financialSchemas[resource as FinancialResource];
-  const result = (partial ? schema.partial() : schema).safeParse(body);
+  const validator = partial ? (resource === 'cards' ? cardPatch : schema.partial()) : schema;
+  const result = validator.safeParse(body);
   if (!result.success) {
     throw result.error;
   }
-  return result.data;
+  if (!partial) return result.data;
+  // A default from a create schema must never overwrite an omitted PATCH field.
+  return Object.fromEntries(Object.entries(result.data).filter(([key]) => Object.hasOwn(body as object, key)));
+}
+
+async function readCards(userId: number, id?: number) {
+  const { rows } = await db.query<QueryResultRow>(
+    `SELECT c.id, c.user_id, c.name, c.created_at, c.credit_limit,
+            (SELECT p.amount FROM personal_items p WHERE p.user_id=c.user_id AND p.kind='limit'
+              AND p.details->>'card'=c.name AND (now() AT TIME ZONE 'America/Sao_Paulo')::date
+              BETWEEN p.start_date AND (p.details->>'end')::date ORDER BY start_date DESC,id LIMIT 1) AS temporary_limit, c.closing_day, c.due_day,
+            COALESCE(SUM(t.amount), 0) AS used_limit,
+            c.credit_limit - COALESCE(SUM(t.amount), 0) AS available_limit
+     FROM cards c
+     LEFT JOIN transactions t ON NOT t.recurrence_hidden AND t.user_id = c.user_id AND t.card = c.name
+       AND t.type = 'expense' AND t.is_paid IS NOT TRUE
+       AND (t.is_fixed IS NOT TRUE OR t.date <= (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date)
+     WHERE c.user_id = $1 AND ($2::int IS NULL OR c.id = $2)
+     GROUP BY c.id ORDER BY c.id DESC`,
+    [userId, id ?? null],
+  );
+  return rows.map(row => ({
+    ...row,
+    credit_limit: Number(row.credit_limit),
+    used_limit: Number(row.used_limit),
+    available_limit: row.temporary_limit==null?Number(row.available_limit):Number(row.temporary_limit)-Number(row.used_limit),
+  }));
 }
 
 export class FinancialController {
@@ -52,38 +77,8 @@ export class FinancialController {
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
 
-    if (resource === 'cards') {
-      const { rows } = await db.query<QueryResultRow>(
-        `SELECT 
-           c.id,
-           c.user_id,
-           c.name,
-           CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
-           c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
-         FROM cards c
-         LEFT JOIN transactions t 
-           ON t.user_id = c.user_id 
-           AND t.card = c.name 
-           AND t.type = 'expense' 
-           AND t.is_paid IS NOT TRUE
-         WHERE c.user_id = $1
-         GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at
-         ORDER BY c.id DESC`,
-        [userId],
-      );
-      const formatted = rows.map((r) => {
-        const limit = Number(r.credit_limit) || 0;
-        const used = Number(r.used_limit) || 0;
-        return {
-          ...r,
-          credit_limit: limit,
-          used_limit: used,
-          available_limit: limit - used,
-        };
-      });
-      return res.status(200).json(formatted);
-    }
+    if (resource === 'accounts') return res.status(200).json(await readAccounts(userId));
+    if (resource === 'cards') return res.status(200).json(await readCards(userId));
 
     const { table } = resourceConfig[resource];
     const { rows } = await db.query<QueryResultRow>(
@@ -96,14 +91,14 @@ export class FinancialController {
   async create(resource: Resource, req: AuthRequest, res: Response): Promise<Response> {
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
-    const config = resourceConfig[resource];
-    let body: Record<string, unknown>;
-    try {
-      body = parseResourceBody(resource, req.body);
-    } catch (error) {
-      throw error;
+    if (resource === 'goals') {
+      const goal = await createGoal(userId, financialSchemas.goals.parse(req.body));
+      return res.status(201).json(goal);
     }
-
+    const config = resourceConfig[resource];
+    const body = parseResourceBody(resource, req.body);
+    if (resource === 'budgets') body.rollover ??= false;
+    if (resource === 'accounts') body.initial_balance ??= 0;
     const values = config.columns.map((column) => body[column] ?? null);
     const placeholders = config.columns.map((_, index) => `$${index + 2}`).join(', ');
     const { rows: insertedRows } = await db.query<{ id: number }>(
@@ -113,37 +108,8 @@ export class FinancialController {
     const inserted = insertedRows[0];
     if (!inserted) throw new Error('O banco não retornou o ID do registro criado.');
 
-    if (resource === 'cards') {
-      const { rows } = await db.query<QueryResultRow>(
-        `SELECT 
-           c.id,
-           c.user_id,
-           c.name,
-           CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
-           c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
-         FROM cards c
-         LEFT JOIN transactions t 
-           ON t.user_id = c.user_id 
-           AND t.card = c.name 
-           AND t.type = 'expense' 
-           AND t.is_paid IS NOT TRUE
-         WHERE c.id = $1 AND c.user_id = $2
-         GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at`,
-        [inserted.id, userId],
-      );
-      const row = rows[0];
-      if (row) {
-        const limit = Number(row.credit_limit) || 0;
-        const used = Number(row.used_limit) || 0;
-        return res.status(201).json({
-          ...row,
-          credit_limit: limit,
-          used_limit: used,
-          available_limit: limit - used,
-        });
-      }
-    }
+    if (resource === 'accounts') return res.status(201).json((await readAccounts(userId, inserted.id))[0]);
+    if (resource === 'cards') return res.status(201).json((await readCards(userId, inserted.id))[0]);
 
     const { rows } = await db.query<QueryResultRow>(
       `SELECT * FROM ${config.table} WHERE id = $1 AND user_id = $2`,
@@ -157,63 +123,49 @@ export class FinancialController {
     const id = Number(req.params.id);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID inválido.' });
+    if (resource === 'goals') {
+      const patch = goalPatch.parse(req.body);
+      if (patch.current_amount !== undefined) return res.status(400).json({ error: 'Use aporte ou retirada para alterar o saldo.' });
+      if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nenhum campo para atualizar.' });
+      if (!await updateGoal(userId, id, patch)) return res.status(404).json({ error: 'Meta não encontrada.' });
+      return res.status(204).send();
+    }
     const config = resourceConfig[resource];
     const body = parseResourceBody(resource, req.body, true);
     const assignments = config.columns.filter((column) => body[column] !== undefined);
     if (assignments.length === 0) return res.status(400).json({ error: 'Nenhum campo para atualizar.' });
-    let previousCardName: string | null = null;
-    if (resource === 'cards' && assignments.includes('name')) {
-      const { rows: cardRows } = await db.query<QueryResultRow>(
-        'SELECT name FROM cards WHERE id = $1 AND user_id = $2',
-        [id, userId],
+    if (resource === 'cards') {
+      // The card and its transactions must switch names in the same statement.
+      const { rows } = await db.query(
+        `WITH previous AS (
+           SELECT id, name FROM cards WHERE id = $1 AND user_id = $2 FOR UPDATE
+         ), changed AS (
+           UPDATE cards c SET name = COALESCE($3, c.name), credit_limit = COALESCE($4, c.credit_limit),
+             closing_day = CASE WHEN $5::boolean THEN $6::smallint ELSE c.closing_day END,
+             due_day = CASE WHEN $5::boolean THEN $7::smallint ELSE c.due_day END
+           FROM previous p WHERE c.id = p.id
+           RETURNING c.id, c.name, p.name AS old_name
+         ), renamed_schedules AS (
+           UPDATE recurrences r SET card = c.name FROM changed c
+           WHERE r.user_id=$2 AND r.card=c.old_name AND c.name<>c.old_name
+         ), renamed AS (
+           UPDATE transactions t SET card = c.name FROM changed c
+           WHERE t.user_id = $2 AND t.card = c.old_name AND c.name <> c.old_name
+         )
+         SELECT id FROM changed`,
+        [id, userId, body.name ?? null, body.credit_limit ?? null,
+          body.closing_day !== undefined, body.closing_day ?? null, body.due_day ?? null],
       );
-      previousCardName = cardRows[0]?.name ?? null;
+      if (!rows.length) return res.status(404).json({ error: 'Cartão não encontrado.' });
+      return res.status(200).json((await readCards(userId, id))[0]);
     }
-    const values = assignments.map((column) => body[column]) as (string | number | null)[];
+    const values = assignments.map((column) => body[column]) as (string | number | boolean | null)[];
     const assignmentSql = assignments.map((column, index) => `${column} = $${index + 1}`).join(', ');
     const result = await db.query(
       `UPDATE ${config.table} SET ${assignmentSql} WHERE id = $${values.length + 1} AND user_id = $${values.length + 2}`,
       [...values, id, userId],
     );
     if ((result.rowCount ?? 0) === 0) return res.status(404).json({ error: 'Registro não encontrado.' });
-    if (resource === 'cards' && previousCardName !== null && body.name !== previousCardName) {
-      await db.query(
-        'UPDATE transactions SET card = $1 WHERE user_id = $2 AND card = $3',
-        [body.name as string, userId, previousCardName],
-      );
-    }
-    if (resource === 'cards') {
-      const { rows } = await db.query<QueryResultRow>(
-        `SELECT 
-           c.id,
-           c.user_id,
-           c.name,
-           CAST(COALESCE(c.credit_limit, 0) AS DECIMAL(12,2)) AS credit_limit,
-           c.created_at,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' AND t.is_paid IS NOT TRUE THEN t.amount ELSE 0 END), 0) AS used_limit
-         FROM cards c
-         LEFT JOIN transactions t 
-           ON t.user_id = c.user_id 
-           AND t.card = c.name 
-           AND t.type = 'expense' 
-           AND t.is_paid IS NOT TRUE
-         WHERE c.id = $1 AND c.user_id = $2
-         GROUP BY c.id, c.user_id, c.name, c.credit_limit, c.created_at`,
-        [id, userId],
-      );
-      const row = rows[0];
-      if (row) {
-        const limit = Number(row.credit_limit) || 0;
-        const used = Number(row.used_limit) || 0;
-        return res.status(200).json({
-          ...row,
-          credit_limit: limit,
-          used_limit: used,
-          available_limit: limit - used,
-        });
-      }
-      return res.status(200).json(rows[0]);
-    }
     return res.status(204).send();
   }
 
@@ -222,6 +174,12 @@ export class FinancialController {
     const id = Number(req.params.id);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'ID inválido.' });
+    if (resource === 'accounts') {
+      const removed = await removeAccount(userId, id);
+      if (removed === undefined) return res.status(404).json({ error: 'Conta não encontrada.' });
+      if (!removed) return res.status(409).json({ error: 'Desvincule as metas, recorrências, lançamentos ou transferências antes de excluir esta conta.' });
+      return res.status(204).send();
+    }
     const { table } = resourceConfig[resource];
     const result = await db.query(
       `DELETE FROM ${table} WHERE id = $1 AND user_id = $2`,
@@ -231,20 +189,58 @@ export class FinancialController {
     return res.status(204).send();
   }
 
+  async goalHistory(req: AuthRequest, res: Response): Promise<Response> {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Meta inválida.' });
+    const history = await readGoalHistory(userId, id);
+    return history ? res.status(200).json(history) : res.status(404).json({ error: 'Meta não encontrada.' });
+  }
+
+  async contributeToGoal(req: AuthRequest, res: Response): Promise<Response> {
+    return this.recordMovement(req, res, 'contribution');
+  }
+
+  async withdrawFromGoal(req: AuthRequest, res: Response): Promise<Response> {
+    return this.recordMovement(req, res, 'withdrawal');
+  }
+
+  private async recordMovement(req: AuthRequest, res: Response, kind: MovementKind): Promise<Response> {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
+    const id = Number(req.params.id);
+    const input = goalMovementSchema.safeParse(req.body);
+    if (!Number.isSafeInteger(id) || id < 1 || !input.success) {
+      return res.status(400).json({ error: 'Informe uma meta, um valor positivo com até duas casas decimais e, se desejar, uma nota de até 160 caracteres.' });
+    }
+    const changed = await moveGoalFunds(userId, id, kind, input.data.amount, input.data.note);
+    if (!changed) {
+      const goal = await db.query('SELECT id FROM goals WHERE id = $1 AND user_id = $2', [id, userId]);
+      if (!goal.rows.length) return res.status(404).json({ error: 'Meta não encontrada.' });
+      return res.status(400).json({ error: kind === 'withdrawal'
+        ? 'Saldo insuficiente na meta.' : 'O aporte ultrapassa o valor máximo permitido.' });
+    }
+    return res.status(200).json({ ...changed, current_amount: Number(changed.current_amount) });
+  }
+
   async report(req: AuthRequest, res: Response): Promise<Response> {
     const userId = getUserId(req);
     const month = Number(req.query.month);
     const year = Number(req.query.year);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
-    if (!Number.isInteger(year)) {
+    if (!Number.isInteger(year) || year < 1 || year > 9999) {
       return res.status(400).json({ error: 'Informe um ano válido.' });
     }
-    if (!req.query.month) {
+    if (req.query.month === undefined) {
       const { rows: monthlyRows } = await db.query<QueryResultRow>(
-        `SELECT EXTRACT(MONTH FROM date)::int AS month, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
+        `WITH periods AS MATERIALIZED (
+           SELECT month, budget_period($1::integer, month, $2) AS span FROM generate_series(1, 12) AS month
+         )
+         SELECT month, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
           SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense
-         FROM transactions WHERE user_id = $1 AND EXTRACT(YEAR FROM date) = $2
-         GROUP BY EXTRACT(MONTH FROM date) ORDER BY month`,
+         FROM periods JOIN transactions ON NOT recurrence_hidden AND date >= lower(span) AND date < upper(span)
+         WHERE user_id = $1 GROUP BY month ORDER BY month`,
         [userId, year],
       );
       return res.status(200).json({ monthly: monthlyRows });
@@ -253,39 +249,62 @@ export class FinancialController {
       return res.status(400).json({ error: 'Informe um mês válido.' });
     }
     const { rows: categoryRows } = await db.query<QueryResultRow>(
-      `SELECT category, type, SUM(amount) AS total
-       FROM transactions
-       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3
-       GROUP BY category, type ORDER BY total DESC`,
+      `SELECT part.category, type, SUM(part.amount) AS total
+       FROM transactions t CROSS JOIN LATERAL jsonb_to_recordset(COALESCE(t.allocation,jsonb_build_array(jsonb_build_object('category',t.category,'amount',t.amount)))) part(category text,amount numeric)
+       WHERE NOT recurrence_hidden AND user_id = $1 AND date <@ (SELECT budget_period($1::integer, $2, $3))
+       GROUP BY part.category, type ORDER BY total DESC`,
       [userId, month, year],
     );
     const { rows: dailyRows } = await db.query<QueryResultRow>(
-      `SELECT DATE(date) AS date, type, SUM(amount) AS total
+      `SELECT to_char(date, 'YYYY-MM-DD') AS date, type, SUM(amount) AS total
        FROM transactions
-       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3
-       GROUP BY DATE(date), type ORDER BY date`,
+       WHERE NOT recurrence_hidden AND user_id = $1 AND date <@ (SELECT budget_period($1::integer, $2, $3))
+       GROUP BY date, type ORDER BY date`,
       [userId, month, year],
     );
+    // Bills use the due month independently of the user's budget period.
     const { rows: cardRows } = await db.query<QueryResultRow>(
-      `SELECT 
-         COALESCE(NULLIF(TRIM(card), ''), 'Sem cartão') AS card, 
+      `SELECT
+         card,
          SUM(amount) AS total,
          SUM(CASE WHEN is_paid IS TRUE THEN amount ELSE 0 END) AS paid_total,
          SUM(CASE WHEN is_paid IS NOT TRUE THEN amount ELSE 0 END) AS unpaid_total
-       FROM transactions
-       WHERE user_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3 AND type = 'expense'
+       FROM transactions t LEFT JOIN cards c ON c.user_id = t.user_id AND c.name = t.card
+       WHERE NOT t.recurrence_hidden AND t.user_id = $1 AND t.type = 'expense'
+         AND card_invoice_month(t.date, t.billing_day, c.closing_day, c.due_day) = make_date($3, $2, 1)
          AND NULLIF(TRIM(card), '') IS NOT NULL
-       GROUP BY COALESCE(NULLIF(TRIM(card), ''), 'Sem cartão')
+       GROUP BY card
        ORDER BY total DESC`,
       [userId, month, year],
     );
     return res.status(200).json({ byCategory: categoryRows, byCard: cardRows, daily: dailyRows });
   }
 
-  /**
-   * Paga a fatura de um cartão: marca todas as despesas do cartão
-   * no mês/ano indicado como is_paid = true.
-   */
+  async cardBill(req: AuthRequest, res: Response): Promise<Response> {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
+    const cardId = Number(req.params.id);
+    const month = Number(req.query.month);
+    const year = Number(req.query.year);
+    if (!Number.isInteger(cardId) || cardId < 1 || cardId > 2147483647 ||
+        !Number.isInteger(month) || month < 1 || month > 12 ||
+        !Number.isInteger(year) || year < 1 || year > 9999) {
+      return res.status(400).json({ error: 'Cartão ou período inválido.' });
+    }
+    const { rows } = await db.query(
+      `SELECT t.id, t.description, t.date::text AS date, t.amount, t.is_paid
+       FROM cards c LEFT JOIN transactions t ON NOT t.recurrence_hidden AND t.user_id = c.user_id AND t.card = c.name
+         AND t.type = 'expense'
+         AND card_invoice_month(t.date, t.billing_day, c.closing_day, c.due_day) = make_date($4, $3, 1)
+       WHERE c.id = $1 AND c.user_id = $2 ORDER BY t.date, t.id`,
+      [cardId, userId, month, year],
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Cartão não encontrado.' });
+    return res.status(200).json(rows.filter(row => row.id != null).map(row => ({
+      ...row, amount: Number(row.amount), is_paid: Boolean(row.is_paid),
+    })));
+  }
+
   async payCardBill(req: AuthRequest, res: Response): Promise<Response> {
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ error: 'Usuário não autenticado.' });
@@ -301,55 +320,40 @@ export class FinancialController {
     if (!Number.isInteger(month) || month < 1 || month > 12) {
       return res.status(400).json({ error: 'Informe um mês válido (1–12).' });
     }
-    if (!Number.isInteger(year) || year < 2000) {
+    if (!Number.isInteger(year) || year < 1 || year > 9999) {
       return res.status(400).json({ error: 'Informe um ano válido.' });
     }
 
-    // Garante que o cartão pertence ao usuário
-    const { rows: cardRows } = await db.query<QueryResultRow>(
-      'SELECT id, name FROM cards WHERE id = $1 AND user_id = $2 LIMIT 1',
-      [cardId, userId],
-    );
-    const card = cardRows[0];
-    if (!card) {
-      return res.status(404).json({ error: 'Cartão não encontrado.' });
-    }
-    const cardName = card.name as string;
-
-    // Conta quantas despesas serão afetadas
-    const { rows: countRows } = await db.query<QueryResultRow>(
-      `SELECT COUNT(*) AS total, SUM(amount) AS total_amount
-       FROM transactions
-       WHERE user_id = $1 AND card = $2 AND type = 'expense'
-         AND EXTRACT(MONTH FROM date) = $3 AND EXTRACT(YEAR FROM date) = $4
-         AND is_paid IS NOT TRUE`,
-      [userId, cardName, month, year],
-    );
-    const count = Number(countRows[0]?.total ?? 0);
-    const totalAmount = Number(countRows[0]?.total_amount ?? 0);
-
-    if (count === 0) {
-      return res.status(200).json({
-        message: `Nenhuma despesa pendente do cartão "${cardName}" em ${month}/${year}.`,
-        updated: 0,
-        totalAmount: 0,
-      });
+    const accountId = req.body?.account_id ?? null;
+    if (accountId !== null && (!Number.isInteger(accountId) || accountId < 1 || accountId > 2147483647)) {
+      return res.status(400).json({ error: 'Conta de pagamento inválida.' });
     }
 
-    // Marca todas como pagas
-    const result = await db.query(
-      `UPDATE transactions
-       SET is_paid = TRUE
-       WHERE user_id = $1 AND card = $2 AND type = 'expense'
-         AND EXTRACT(MONTH FROM date) = $3 AND EXTRACT(YEAR FROM date) = $4
-         AND is_paid IS NOT TRUE`,
-      [userId, cardName, month, year],
+    // Count exactly the rows changed by this request, even under concurrent payments.
+    const { rows } = await db.query(
+      `WITH selected AS (
+         SELECT name, closing_day, due_day FROM cards WHERE id = $1 AND user_id = $2
+            AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE id = $5 AND user_id = $2))
+         FOR UPDATE
+       ), paid AS (
+         UPDATE transactions t SET is_paid = TRUE, account_id = COALESCE($5::int, t.account_id)
+         FROM selected c
+         WHERE NOT t.recurrence_hidden AND t.user_id = $2 AND t.card = c.name AND t.type = 'expense'
+           AND card_invoice_month(t.date, t.billing_day, c.closing_day, c.due_day) = make_date($4, $3, 1)
+           AND is_paid IS NOT TRUE
+         RETURNING amount
+       )
+       SELECT name, (SELECT COUNT(*) FROM paid) AS updated,
+              (SELECT COALESCE(SUM(amount), 0) FROM paid) AS total FROM selected`,
+      [cardId, userId, month, year, accountId],
     );
-
+    const bill = rows[0];
+    if (!bill) return res.status(404).json({ error: 'Cartão ou conta de pagamento não encontrado.' });
+    const updated = Number(bill.updated);
     return res.status(200).json({
-      message: `Fatura de "${cardName}" (${month}/${year}) paga com sucesso!`,
-      updated: result.rowCount ?? 0,
-      totalAmount,
+      message: updated ? 'Fatura paga com sucesso!' : 'Nenhuma despesa pendente nesta fatura.',
+      updated,
+      totalAmount: Number(bill.total),
     });
   }
 }
