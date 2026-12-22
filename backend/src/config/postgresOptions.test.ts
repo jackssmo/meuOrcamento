@@ -37,9 +37,32 @@ describe('getPostgresOptions', () => {
     });
   });
 
-  it('requires a CA certificate when the URL enables SSL', () => {
-    vi.stubEnv('DB_SSL_CA', '');
+  it('uses Node trust roots when the URL enables SSL without a custom CA', () => {
+    vi.stubEnv('DB_SSL_CA', undefined);
+    vi.stubEnv('DB_SSL', 'false');
 
-    expect(() => getPostgresOptions()).toThrow('DB_SSL_CA deve apontar para o certificado CA');
+    expect(getPostgresOptions().ssl).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('reports an explicitly configured missing CA', () => {
+    vi.stubEnv('DB_SSL_CA', path.join(caDirectory, 'missing.pem'));
+    expect(() => getPostgresOptions()).toThrow(/ENOENT/);
+  });
+
+  it('keeps local connections and encoded credentials working without TLS', () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://user:p%40ss@localhost:5433/db?sslmode=disable&application_name=budget');
+    vi.stubEnv('DB_SSL_CA', '');
+    vi.stubEnv('DB_SSL', 'false');
+    expect(getPostgresOptions()).toMatchObject({
+      password: 'p@ss', port: 5433, ssl: false, application_name: 'budget',
+    });
+  });
+
+  it('validates TLS using Node trust roots when DB_SSL is true', () => {
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('DB_SSL_CA', '');
+    vi.stubEnv('DB_SSL', 'true');
+    for (const key of ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']) vi.stubEnv(key, 'test');
+    expect(getPostgresOptions().ssl).toEqual({ rejectUnauthorized: true });
   });
 });

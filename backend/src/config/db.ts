@@ -1,8 +1,11 @@
-import { Pool } from 'pg';
+import { Pool, types } from 'pg';
 import dotenv from 'dotenv';
 import { getPostgresOptions } from './postgresOptions';
 
 dotenv.config();
+
+// A PostgreSQL DATE is a calendar day, not a timestamp in the server's timezone.
+types.setTypeParser(types.builtins.DATE, value => value);
 
 const pool = new Pool({
   ...getPostgresOptions(),
