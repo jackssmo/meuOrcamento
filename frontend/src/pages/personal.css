@@ -1,0 +1,198 @@
+.personal {
+  color: #183d2a;
+  font-size: 0.91rem;
+  min-width: 0;
+  line-height: 1.55;
+}
+.personal :is(h1, h2, h3, b, summary) {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.personal h1 {
+  font-size: clamp(1.35rem, 3vw, 1.9rem);
+}
+.personal h2 {
+  font-size: 1.08rem;
+  margin-bottom: 10px;
+}
+.personal h3 {
+  margin: 10px 0;
+}
+.personal p,
+.personal small {
+  display: block;
+  color: #546b5e;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+.pf-grid,
+.pf-pair,
+.pf-links {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pf-panel {
+  background: white;
+  border: 1px solid #dae6de;
+  border-radius: 17px;
+  padding: clamp(15px, 2vw, 24px);
+  min-width: 0;
+  margin-bottom: 12px;
+  box-shadow: 0 3px 12px #15312104;
+  overflow-wrap: anywhere;
+}
+.pf-row,
+.pf-title,
+.personal nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.personal nav {
+  justify-content: flex-start;
+  margin: 18px 0;
+  gap: 6px;
+}
+.personal :is(button, a),
+.plan-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #236344;
+  background: #e8f1ea;
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.personal button:disabled {
+  opacity: 0.55;
+}
+.personal :is(button, a):hover {
+  background: #d2e7d9;
+}
+.personal nav [aria-pressed="true"],
+.personal .pf-primary,
+.pf-hero {
+  background: #174c35;
+  color: white;
+}
+.personal .pf-hero p {
+  color: #d4eadd;
+}
+.pf-hero strong {
+  font-size: 1.85rem;
+  letter-spacing: -0.04em;
+}
+.personal summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: #236344;
+}
+.personal label {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.personal :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1rem;
+  font-weight: 400;
+  border: 1px solid #ceddd2;
+  border-radius: 9px;
+  background: #fcfdfb;
+  padding: 9px;
+}
+.personal label.pf-check {
+  display: flex;
+  align-items: center;
+}
+.personal input[type="checkbox"] {
+  width: auto;
+  accent-color: #236344;
+}
+.personal progress {
+  width: 100%;
+  accent-color: #287954;
+  height: 10px;
+}
+.personal form button {
+  margin: 4px;
+}
+.pf-group,
+.pf-row {
+  padding: 13px 0;
+  border-top: 1px solid #eaf0ec;
+}
+.pf-row details[open] {
+  width: 100%;
+}
+.pf-warning {
+  background: #fff5e6;
+  padding: 14px;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.pf-negative {
+  color: #aa302b;
+}
+.pf-pair,
+.pf-links {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 1024px) {
+  .pf-title > div {
+    display: none;
+  }
+  .pf-title {
+    justify-content: flex-end;
+  }
+  .personal nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .personal nav button {
+    padding: 9px 5px;
+    height: 100%;
+  }
+}
+@media (min-width: 900px) {
+  .pf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-grid > :only-child {
+    grid-column: 1/-1;
+    max-width: 860px;
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .personal nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .personal nav button {
+    font-size: 0.72rem;
+    padding: 6px 2px;
+    min-height: 44px;
+  }
+  .pf-title a {
+    font-size: 0.73rem;
+  }
+  .pf-row form {
+    width: 100%;
+  }
+}
