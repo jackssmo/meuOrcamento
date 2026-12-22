@@ -1,0 +1,38 @@
+.tools-dialog {
+  margin: auto; padding: 0 22px 22px; background: white; color: #1b2920;
+  width: min(800px, calc(100% - 24px)); max-height: 91dvh; overflow-y: auto;
+  border: 1px solid #e8e1d5; border-radius: 18px; box-shadow: 0 16px 72px #152e2238;
+  overscroll-behavior: contain; font-size: 14px; overflow-wrap: anywhere;
+}
+.tools-dialog::backdrop { background: #152e2280 }
+.tools-dialog > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 16px 0; background: white }
+.tools-dialog h2 { font-weight: 700; font-size: 18px }
+.tools-dialog h3 { font-weight: 650; font-size: 16px }
+.tools-dialog fieldset { min-width: 0 }
+.tools-dialog nav, .tool-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
+.tools-dialog nav { margin-bottom: 18px; border-bottom: 1px solid #e8e1d5; padding-bottom: 12px }
+.tools-dialog button { padding: 8px 11px; border-radius: 9px; color: #236344; background: #f5f2ec; font-size: 13px; font-weight: 600; cursor: pointer }
+.tools-dialog button:hover { background: #e4f1e9 }
+.tools-dialog :is(.tool-primary, button[aria-pressed=true]) { color: white; background: #236344 }
+.tools-dialog button:disabled { opacity: .55; cursor: default }
+.tools-dialog p, .tools-dialog small { color: #586b60; line-height: 1.6; font-size: 13px }
+.tools-dialog small { display: block; font-size: 12px; font-weight: normal }
+.tools-dialog label { display: block; font-size: 13px; font-weight: 600; min-width: 0 }
+.tools-dialog :is(input:not([type=checkbox]), select) {
+  width: 100%; min-width: 0; padding: 8px; border: 1px solid #ded7cb; background: white; color: #1b2920;
+  margin-top: 5px; display: block; border-radius: 9px; min-height: 40px; font-size: 14px; font-weight: normal;
+}
+.tools-dialog input::file-selector-button { color: #236344; margin-right: 8px; cursor: pointer; font-weight: 600 }
+.tools-dialog .tool-check { display: flex; align-items: center; gap: 10px; cursor: pointer }
+.tool-check input { width: 18px; height: 18px; accent-color: #236344; flex-shrink: 0 }
+.tool-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #eeeae2 }
+.tool-list .tool-check { flex-basis: 140px }
+.tools-dialog .tool-warning, .tools-dialog .tool-success { background: #fff5e6; color: #874709; padding: 12px; margin: 10px 0; border-radius: 10px }
+.tools-dialog .tool-warning p { color: inherit }
+.tools-dialog .tool-warning ul { max-height: 180px; overflow-y: auto }
+.tools-dialog .tool-success { background: #eef7f2; color: #236344 }
+@media (max-width: 640px) {
+  .tools-dialog { padding-inline: 14px }
+  .tools-dialog nav button { flex: 1 1 auto; min-height: 38px; font-size: 12px; padding-inline: 8px }
+  .tools-dialog :is(input:not([type=checkbox]), select) { font-size: 16px }
+}

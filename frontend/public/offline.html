@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Meu Orçamento · Sem conexão</title>
+    <style>
+      body {
+        font: 16px/1.5 system-ui;
+        color: #173f2d;
+        background: #fbf9f4;
+        max-width: 460px;
+        padding: 20px;
+        margin: auto;
+      }
+      input,
+      button,
+      select {
+        font: inherit;
+        padding: 12px;
+        border: 1px solid #c5dacd;
+        border-radius: 12px;
+        box-sizing: border-box;
+        width: 100%;
+        margin: 5px 0 12px;
+      }
+      button {
+        background: #236344;
+        color: white;
+      }
+      article {
+        padding: 16px;
+        background: white;
+        border-radius: 16px;
+      }
+      a {
+        color: #236344;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Registro offline</h1>
+    <p id="info">Ative o registro offline em Meu planejamento antes de perder a conexão.</p>
+    <article hidden>
+      <form>
+        <label>Descrição<input name="description" required maxlength="255" /></label>
+        <label
+          >Valor em reais<input type="number" name="amount" min=".01" step=".01" max="9999999999.99" required
+        /></label>
+        <label
+          >Tipo<select name="type">
+            <option value="expense">Despesa</option>
+            <option value="income">Receita</option>
+          </select></label
+        >
+        <label>Data<input name="date" required type="date" /></label><button>Guardar rascunho</button>
+      </form>
+      <p id="count" role="status"></p>
+    </article>
+    <p><a href="/transactions?tools=import">Reconectar e revisar no extrato</a></p>
+    <script>
+      const scope = localStorage.getItem("offline-owner");
+      if (scope && localStorage.getItem("fintrack_token")) {
+        const key = "offline-" + scope;
+        const form = document.querySelector("form");
+        document.querySelector("article").hidden = false;
+        document.querySelector("#info").textContent =
+          "Os rascunhos ficam neste navegador sem criptografia. Ao reconectar, revise a importação antes de confirmar.";
+        const refresh = () =>
+          (document.querySelector("#count").textContent =
+            JSON.parse(localStorage.getItem(key) || "[]").length + " rascunho(s) aguardando revisão.");
+        const today = () =>
+          (form.elements.date.value = new Intl.DateTimeFormat("sv-SE", {
+            timeZone: "America/Sao_Paulo",
+          }).format(new Date()));
+        today();
+        refresh();
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          if (scope !== localStorage.getItem("offline-owner")) return location.reload();
+          const rows = JSON.parse(localStorage.getItem(key) || "[]");
+          if (rows.length >= 5000) return alert("Revise os rascunhos antes de continuar.");
+          const fields = Object.fromEntries(new FormData(form));
+          rows.push({
+            ...fields,
+            description: fields.description.trim(),
+            amount: Number(fields.amount),
+            reference: "offline:" + crypto.randomUUID(),
+            account_id: null,
+            card: null,
+            is_paid: true,
+          });
+          localStorage.setItem(key, JSON.stringify(rows));
+          form.reset();
+          today();
+          refresh();
+        };
+      }
+    </script>
+  </body>
+</html>
