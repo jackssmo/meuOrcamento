@@ -18,7 +18,7 @@ Authorization: Bearer <token>
 
 ### `POST /auth/register`
 
-Cria uma conta e inicializa cartões padrão (Nubank, Inter, Mercado Pago).
+Cria uma conta sem cartões nem categorias pré-cadastrados.
 
 ```json
 {
@@ -40,7 +40,7 @@ Retornam os dados do usuário autenticado sem a senha. O perfil e o usuário ret
 
 Recebe `{"cycle_day": 25}` e retorna o perfil atualizado do usuário autenticado. Use um inteiro de 1 a 31 para um dia fixo ou `0` para o último dia de segunda a sexta do mês, sem ajuste por feriados. Valores inválidos retornam HTTP 400.
 
-O dia 1 usa o mês do calendário. Com outro dia, o ciclo identificado por `month` e `year` começa no mês anterior e termina na véspera do início seguinte. Cada início é limitado ao último dia disponível naquele mês. A regra vale para transações, resumos, histórico de transferências e relatórios de orçamento. O saldo acumulado e as faturas continuam independentes da preferência.
+O dia 1 usa o mês do calendário. Com `cycle_day = 0`, despesas pagas e pendentes seguem o mês civil da data de cada lançamento ou parcela. Receitas e transferências a partir do último dia útil entram no ciclo seguinte. Com um dia fixo de 2 a 31, o ciclo identificado por `month` e `year` começa no mês anterior e termina na véspera do início seguinte. Cada início é limitado ao último dia disponível naquele mês. A regra vale para transações, resumos, histórico de transferências e relatórios de orçamento. O saldo acumulado e as faturas continuam independentes da preferência.
 
 ### `PUT /auth/profile`
 
@@ -285,6 +285,10 @@ PATCH  /financial/:resource/:id
 DELETE /financial/:resource/:id
 ```
 
+### Categorias
+
+`GET /financial/categories` lista os cadastros editáveis do usuário autenticado. Com `?options=1`, retorna `name`, `type` e `historical` para os seletores. Inclui nomes usados nos lançamentos do próprio usuário que ainda não têm cadastro, marcados com `historical: true`. Quando os nomes coincidem, prevalece o cadastro. Os tipos são `income`, `expense` e `both`.
+
 ### Orçamentos por categoria
 
 `POST /financial/budgets` cria um limite. A categoria segue a chave usada nos lançamentos. O valor é o limite base do mês, sem a sobra anterior. A opção `rollover` é falsa por padrão.
@@ -361,7 +365,7 @@ As rotas sob `/financial/tools` exigem autenticação e usam o usuário do token
 | `GET /snapshots` | Garante a cópia diária e lista os pontos de recuperação. |
 | `POST /restore` | Valida ou confirma a restauração de um arquivo ou cópia armazenada. |
 
-Cada linha de importação contém `description`, `date` em AAAA-MM-DD, `type` (income ou expense), `amount` positivo em reais, `is_paid`, `account_id`, `card` e `reference`. Os três últimos aceitam nulo. A categoria é opcional. Em caso de semelhança confirmada pelo usuário, envie `allowSimilar: true` na linha. IDs bancários repetidos permanecem bloqueados. Conflitos de duplicidade ou repetição do UUID devolvem HTTP 409. Um lote indisponível ou já revertido devolve HTTP 404.
+Cada linha de importação contém `description`, `date` em AAAA-MM-DD, `type` (income ou expense), `amount` positivo em reais, `is_paid`, `account_id`, `card` e `reference`. Os três últimos aceitam nulo. Na prévia, a categoria é opcional. Sem sugestão, a API devolve `category: ""` e `source: "fallback"`. Para confirmar, informe uma categoria nas linhas sem sugestão que não serão vinculadas a um lançamento existente. Em caso de semelhança confirmada pelo usuário, envie `allowSimilar: true` na linha. IDs bancários repetidos permanecem bloqueados. Conflitos de duplicidade ou repetição do UUID devolvem HTTP 409. Um lote indisponível ou já revertido devolve HTTP 404.
 
 ### Conciliação de uma linha
 
@@ -402,6 +406,8 @@ Validações de formato podem gerar HTTP 400. Conflitos de proprietário, conte�
 ### Relatórios avançados
 
 `GET /financial/reports/advanced?start=2026-01-01&end=2026-12-31&compareStart=2025-01-01&compareEnd=2025-12-31` requer autenticação e quatro datas no formato AAAA-MM-DD. Os dois intervalos são inclusivos, independentes e podem se sobrepor. A interface converte os meses e anos do orçamento em datas antes da consulta.
+
+O parâmetro opcional `basis` aceita `date` (padrão, datas reais) ou `budget`. Com `basis=budget` e `cycle_day=0`, informe os limites do mês ou ano civil. Em `flows`, as receitas a partir do último dia útil são agrupadas no dia 1º do mês seguinte. As despesas, o saldo inicial e a evolução patrimonial mantêm as datas reais. Períodos personalizados usam `date`.
 
 | Filtro opcional | Resultado |
 | --- | --- |

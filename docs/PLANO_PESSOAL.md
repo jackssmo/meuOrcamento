@@ -1,12 +1,12 @@
 # Meu planejamento pessoal
 
-O painel responde a duas perguntas diferentes. **Disponível** mostra quanto ainda pode sair do saldo atual até o próximo salário. **Próximos salários** compara as entradas e os compromissos de cada período, inclusive os previstos.
+Em **Meu planejamento**, a **Visão geral** reúne os indicadores de saúde financeira e as mudanças nos gastos. **Próximos salários** compara as entradas e os compromissos de cada período, inclusive os previstos.
 
 Abra **Meu planejamento** na visão geral do celular ou na barra lateral do computador. Os atalhos da tabela usam o caminho `/personal?area=` seguido do identificador. As datas de referência seguem o horário de São Paulo.
 
 | Área | Identificador | O que consultar ou fazer |
 | --- | --- | --- |
-| Visão geral | `visao` | Conferir disponibilidade diária e semanal, economia, crédito em uso e queda nas parcelas. |
+| Visão geral | `visao` | Conferir gastos, economia, crédito em uso e queda nas parcelas. |
 | Salário e PIX | `renda` | Cadastrar previsões, descontar feriados e confirmar o recebimento. |
 | Contas | `contas` | Escolher contas padrão, registrar transferências favoritas e comparar o extrato com o saldo atual. |
 | Cartões | `cartoes` | Consultar o vencimento de uma nova compra e ajustar o limite temporário. |
@@ -19,23 +19,13 @@ Abra **Meu planejamento** na visão geral do celular ou na barra lateral do comp
 | Patrimônio | `bens` | Atualizar bens, aplicações e a estimativa patrimonial. |
 | Backup | `backup` | Baixar, revisar e restaurar dados ou ativar rascunhos offline. |
 
-## Quanto posso gastar até o salário?
+## Como comparar os próximos salários
 
-Imagine um saldo atual de R$ 2.000, uma fatura de R$ 700 que vence antes do salário, uma conta pendente de R$ 200 e R$ 300 em envelopes. Com dez dias até o próximo pagamento, a conta fica assim.
-
-| Indicador | Cálculo | Resultado |
-| --- | --- | ---: |
-| Disponível | R$ 2.000 − R$ 700 − R$ 200 − R$ 300 | R$ 800 |
-| Por dia | R$ 800 ÷ 10 | R$ 80 |
-| Próximos sete dias | R$ 800 × 7 ÷ 10 | R$ 560 |
-
-Uma parcela incluída na fatura entra uma vez. O cálculo considera o saldo acumulado, inclusive lançamentos sem conta. Desconta pendências vencidas, pagamentos futuros e demais compromissos com data anterior ao próximo salário previsto. Se o prazo for inferior a sete dias, a cota semanal cobre apenas os dias restantes. Na falta de um salário futuro, o limite é o início do próximo mês. Um resultado negativo indica o valor que falta para cobrir o plano.
-
-Uma previsão de PIX ainda não confirmada fica fora desse cálculo. Em **Próximos salários**, marque **Incluir PIX previsto** para medir quanto esse recebimento mudaria o resultado de cada período. A opção **Agrupar entre salários** exige a data de início do ciclo atual e as 12 datas seguintes. Sem essa sequência, a tela adota meses civis.
+Em **Próximos salários**, marque **Incluir PIX previsto** para medir quanto esse recebimento mudaria o resultado de cada período. A opção **Agrupar entre salários** exige a data de início do ciclo atual e as 12 datas seguintes. Sem essa sequência, a tela adota meses civis.
 
 ## Como os dados se relacionam
 
-- **Ciclo do orçamento** agrupa os lançamentos conforme a preferência do usuário. Um salário previsto pode mudar de dia por causa de um feriado cadastrado sem alterar os limites do ciclo global.
+- **Ciclo do orçamento** agrupa os lançamentos conforme a preferência do usuário. Em **Último dia útil**, as receitas abrem o ciclo seguinte e as despesas ficam no mês civil de cada compra ou parcela. Um salário previsto pode mudar de dia por causa de um feriado cadastrado sem alterar os limites do ciclo global.
 - **Previsão financeira** parte do saldo de hoje e acumula os compromissos ao longo dos dias. **Próximos salários** calcula o resultado de cada período separadamente.
 - **Patrimônio financeiro** em Relatórios reconstrói saldos realizados. **Patrimônio** no planejamento acrescenta os bens e investimentos cadastrados e desconta os compromissos de crédito considerados na estimativa.
 
@@ -53,7 +43,7 @@ Uma previsão de PIX ainda não confirmada fica fora desse cálculo. Em **Próxi
 | --- | --- |
 | Dados | 11 Backup e recuperação · 12 Recebimentos e salário · 13 Conciliação de extratos e faturas · 14 Divisão de despesas e transferências |
 | Crédito | 15 Cartões · 16 Parcelamentos · 17 Financiamentos e empréstimos · 18 Comprometimento da renda · 19 Simulador |
-| Planejamento | 20 Disponível por dia, semana e ciclo · 21 Regras · 22 Metas e reserva · 23 Indicadores · 24 Insights · 25 Envelopes |
+| Planejamento | 20 Projeção por mês ou ciclo salarial · 21 Regras · 22 Metas e reserva · 23 Indicadores · 24 Insights · 25 Envelopes |
 | Experiência | 26 Painel personalizável · 27 Celular · 28 Desktop · 29 Relatórios salvos · 30 Notificações |
 | Opcionais | 31 Investimentos · 32 Patrimônio · 33 Integração bancária · 34 Acesso offline |
 
@@ -76,7 +66,6 @@ Veja também o [guia do usuário](USER_GUIDE.md), a [instalação](SETUP.md), a 
 - **Parcelamentos** reúne séries de compras. **Dívidas** cria prestações fixas a partir do primeiro vencimento original, omitindo as que você já pagou. Informe somente contratos ainda não lançados em outro lugar. A entrada e parcelas anteriores são dados históricos do contrato. A soma das prestações em aberto pode diferir do valor de quitação informado pelo banco. Atualize a cotação manualmente após amortizar. A simulação de amortização direta não recalcula juros ou cronograma bancário.
 - **Próximos salários** usa períodos entre salários quando há datas suficientes para 12 ciclos. Na falta delas, usa meses civis. O PIX previsto é opcional. As compras pendentes entram pelo vencimento da fatura, os demais gastos pela data registrada. Atrasos em aberto entram no primeiro período. O resultado de cada período é receita menos despesas, sem carregar o saldo anterior.
 - **Simulador** calcula parcelas fixas com juros mensais e compara a compra à vista. Ajuste data, cartão e prazo para comparar alternativas. Ao converter, a parte financiada vira lançamento pendente. Registre a entrada à parte.
-- Consulte o [exemplo de cálculo do disponível](#quanto-posso-gastar-até-o-salário) para entender como o prazo afeta os valores por dia e por semana.
 
 ### 21 a 30 · Organização
 

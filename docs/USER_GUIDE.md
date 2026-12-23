@@ -1,6 +1,6 @@
 # Guia de uso
 
-Use este guia para cadastrar e conferir lançamentos. Para acompanhar o dinheiro disponível até o salário, consulte [Meu planejamento](PLANO_PESSOAL.md). Para instalar ou atualizar o sistema, veja [Instalação e execução](SETUP.md).
+Use este guia para cadastrar e conferir lançamentos. Para comparar os compromissos dos próximos meses, consulte [Meu planejamento](PLANO_PESSOAL.md). Para instalar ou atualizar o sistema, veja [Instalação e execução](SETUP.md).
 
 [Primeiro mês](#organizar-o-primeiro-mês) · [Importação](#importar-lançamentos) · [Restauração](#restaurar-uma-cópia) · [Saldos](#entender-os-saldos) · [Faturas](#configurar-e-conferir-uma-fatura) · [Metas](#metas-financeiras)
 
@@ -10,13 +10,15 @@ Use este guia para cadastrar e conferir lançamentos. Para acompanhar o dinheiro
 2. Informe nome, e-mail, senha e confirmação.
 3. Entre com os dados cadastrados.
 
+Cada conta começa sem cartões e categorias. Em **Ajustes → Categorias**, crie categorias para despesas, receitas ou ambas. Ao registrar um lançamento, use **+ Nova categoria** para cadastrar e selecionar uma categoria do tipo atual sem sair do formulário. Nomes já usados no seu histórico continuam disponíveis nos seletores.
+
 ## Organizar o primeiro mês
 
 1. Cadastre a conta onde recebe o salário e a conta que usa para pagar as compras. Informe os saldos anteriores aos primeiros lançamentos que vai registrar.
 2. Em **Meu planejamento → Contas**, escolha as contas padrão para recebimentos e pagamentos. Para levar o salário de uma conta à outra, registre uma **transferência**. Assim ele entra na renda uma única vez.
-3. Configure o fechamento e o vencimento de cada cartão em **Cartões e faturas**. Antes de cadastrar compras antigas, confira quais parcelas já estão no extrato.
+3. Em **Cartões e faturas → Novo Cartão**, cadastre os cartões que usa e configure o fechamento e o vencimento de cada um. Antes de cadastrar compras antigas, confira quais parcelas já estão no extrato.
 4. Em **Meu planejamento → Salário e PIX**, cadastre as receitas que precisam de confirmação. Se já existe uma série em **Recorrências**, revise as próximas ocorrências antes de criar outra previsão para a mesma renda.
-5. Confira o painel **Disponível**. Ele usa o saldo atual e os compromissos até o próximo salário. Você pode mudar a posição desse bloco em **Personalizar painel**.
+5. Em **Meu planejamento → Visão geral**, confira a saúde financeira. Abra **Próximos salários** para comparar as entradas e os compromissos previstos.
 
 ### Qual data o sistema usa?
 
@@ -66,7 +68,9 @@ Use as setas ou o calendário no cabeçalho. O período selecionado atualiza o r
 
 Por exemplo, com início no dia 25, o orçamento de dezembro vai de 25/11 a 24/12. O salário de 25/12 já entra em janeiro, que termina em 24/01. Use a data real do recebimento ao cadastrar o salário. O formulário mostra a qual orçamento essa data pertence.
 
-**Último dia útil do mês** acompanha a renda fixa que você recebe no último dia de segunda a sexta. Quando o mês termina no sábado ou domingo, o ciclo começa na sexta. A regra ignora feriados. Em 2027, o salário de 29/01 abre o orçamento de fevereiro e o de 26/02 abre o de março.
+**Último dia útil do mês** separa as receitas das despesas. Receitas e transferências a partir do último dia de segunda a sexta entram no ciclo seguinte. Quando o mês termina no sábado ou domingo, o ciclo começa na sexta. A regra ignora feriados.
+
+As despesas ficam no mês da data de cada lançamento ou parcela, tanto pagas quanto pendentes. Por exemplo, o salário de 30/11/2026 abre o orçamento de dezembro. Uma parcela paga com data de 30/11 continua em novembro, e a parcela de 31/12 entra em dezembro. Essa regra também vale para os lançamentos antigos. Não é preciso editar as compras.
 
 Com um dia fixo, dois pagamentos podem cair no mesmo ciclo se o segundo chegar antes da data escolhida. Se o mês terminar antes do dia escolhido, o próximo ciclo começa no último dia disponível. Com início no dia 31, por exemplo, o orçamento de março começa em 28/02 ou 29/02.
 
@@ -122,7 +126,7 @@ As cópias diárias compartilham o banco da aplicação. Veja [o que fica salvo 
 
 ## Automações e notificações
 
-- **Regras** permite combinar parte da descrição e tipo com valor mínimo, valor máximo e cartão. Salvar o mesmo texto e tipo atualiza a categoria e as condições. A regra mais longa tem prioridade. A seguir vêm o histórico de descrições equivalentes e as sugestões por palavras-chave. A categoria fornecida no arquivo ou escolhida manualmente tem preferência.
+- **Regras** permite combinar parte da descrição e tipo com valor mínimo, valor máximo e cartão. Salvar o mesmo texto e tipo atualiza a categoria e as condições. A regra mais longa tem prioridade. A seguir vêm o histórico de descrições equivalentes e as sugestões por palavras-chave para categorias que você cadastrou. Se faltar uma categoria na prévia da importação, digite um nome ou escolha um da lista. A categoria fornecida no arquivo ou escolhida manualmente tem preferência.
 - **Editar em lote** altera a categoria, conta ou pagamento dos itens selecionados na página atual. Só despesas aceitam alteração de pagamento. O restante de uma série permanece igual.
 - **Filtros salvos** guarda busca, categoria, conta, cartão, recorrência, tipo, pagamento e agrupamento. Salvar o mesmo nome substitui a configuração. O mês em uso é preservado ao aplicar.
 - **Notificações** reúne despesas vencidas, vencimentos nos próximos sete dias, risco de saldo negativo em 30 dias, recebimentos a confirmar, metas e lotes. Abra pelo sino ou no extrato e escolha **Preferências de avisos neste dispositivo** para ocultar grupos. Marcar um aviso como lido mantém o lançamento e seu estado de pagamento.
@@ -131,7 +135,7 @@ As cópias diárias compartilham o banco da aplicação. Veja [o que fica salvo 
 
 Abra **Relatórios** no menu lateral ou no topo da **Visão geral** no celular.
 
-1. Escolha **Anos**, **Meses** ou **Personalizado**. Selecione o período principal e o de comparação. Meses e anos seguem o ciclo do orçamento. As datas personalizadas incluem os dois extremos e usam meses civis.
+1. Escolha **Anos**, **Meses** ou **Personalizado**. Selecione o período principal e o de comparação. Meses e anos seguem o ciclo do orçamento. Na opção **Último dia útil**, o relatório agrupa as receitas que abrem o novo orçamento no dia 1º desse mês. A evolução patrimonial usa a data real de cada movimentação. As datas personalizadas incluem os dois extremos e usam meses civis.
 2. Escolha a conta, o cartão e os lançamentos desejados. **Somente realizados** considera receitas e despesas pagas até hoje. **Incluir pendentes e futuros** acrescenta os lançamentos em aberto e futuros do extrato. Para ver o salário e o PIX ainda sem confirmação ou vínculo, use **Previsão financeira**. Clique em **Aplicar filtros**.
 3. Compare receitas, despesas, resultado e percentual de economia. A diferença usa o período principal menos o de comparação. A economia é a parcela da receita que sobrou após as despesas. Se os gastos superarem as receitas, ela será negativa. Sem receita, aparece um traço. A diferença entre taxas usa pontos percentuais (p.p.).
 4. Toque nas barras para consultar os valores. Em **Categorias**, escolha o gasto que deseja acompanhar. No resumo, alterne entre **Principal** e **Comparação**. Deslize para os lados em gráficos e tabelas largos.
@@ -154,7 +158,7 @@ Em **Previsão**, escolha 30, 60 ou 90 dias, ou 12 meses, a partir de hoje. Toqu
 - **Confirmado** começa pelo saldo acumulado das contas e dos lançamentos sem conta. Despesas já pagas com data futura entram nessa data.
 - **Projetado** inclui também receitas futuras e despesas em aberto. Só a parte pendente da fatura entra no vencimento. Pendências vencidas são descontadas hoje na simulação, sem mudar o estado de pagamento.
 - A previsão inclui parcelas, recorrências ativas e recebimentos previstos de salário e PIX. O PIX aparece no último dia da janela. Em **Meu planejamento → Próximos salários**, você pode comparar o cenário com e sem esse PIX.
-- Limites de orçamento, metas e envelopes não geram despesas na agenda. Um envelope reduz o **Disponível** no planejamento pessoal.
+- Limites de orçamento, metas e envelopes não geram despesas na agenda. Em **Meu planejamento → Reservas**, confira o valor separado em envelopes e o saldo fora deles.
 
 ## Entender os saldos
 

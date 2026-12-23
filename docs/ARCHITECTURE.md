@@ -91,13 +91,15 @@ A migração 016 permite definir um limite temporário em `personal_items`. Ao c
 
 ### Limites do ciclo do orçamento
 
-A migração 011 acrescenta `cycle_day = 0`. Nesse modo, `budget_boundary` recua até sexta quando o mês termina no fim de semana, seguindo a regra de recorrência de receitas. Cada limite é calculado de forma independente. As datas dos lançamentos continuam intactas.
+A migração 011 acrescenta `cycle_day = 0`. Nesse modo, `budget_boundary` recua até sexta quando o mês termina no fim de semana, seguindo a regra de recorrência de receitas. Cada limite é calculado de forma independente.
+
+Em `cycle_day = 0`, `repositories/budgetPeriod.ts` usa o mês civil para as despesas e calcula uma data de referência para as receitas a partir do último dia útil. Elas entram no primeiro dia do mês seguinte apenas para o agrupamento orçamentário. O extrato e o gráfico diário do painel exibem as datas originais. Transferências continuam seguindo `budget_period`. O saldo em conta, o patrimônio, as faturas e as consultas por datas personalizadas preservam as datas reais.
 
 No frontend, `financialCycle.ts` aplica as mesmas regras ao seletor, à prévia e ao eixo diário. Ao salvar a preferência, o React recria a sessão financeira com a nova combinação de usuário e dia de início. Assim o painel abre no ciclo atual e as consultas usam um cache novo.
 
 ## Orçamentos por categoria
 
-A tabela `budgets` contém um limite por usuário, categoria, mês e ano. A migração 013 acrescenta `rollover`. A leitura em `BudgetRepository` agrupa despesas pela função `budget_period`, excluindo as previsões ocultas. Percorre os limites em ordem cronológica e soma somente a sobra positiva do período imediatamente anterior quando a opção está ativa. O cálculo em centavos dispensa gravar saldos derivados e reflete correções no histórico.
+A tabela `budgets` contém um limite por usuário, categoria, mês e ano. A migração 013 acrescenta `rollover`. A leitura em `BudgetRepository` agrupa despesas por mês civil no modo de último dia útil e pela função `budget_period` nos demais modos, excluindo as previsões ocultas. Percorre os limites em ordem cronológica e soma somente a sobra positiva do período imediatamente anterior quando a opção está ativa. O cálculo em centavos dispensa gravar saldos derivados e reflete correções no histórico.
 
 A cópia preserva cada limite existente. A redistribuição bloqueia as duas linhas em ordem de ID com `FOR UPDATE`, confere o disponível e atualiza os dois valores na mesma transação. Os movimentos de limite não geram registros em `account_transfers` nem em `transactions`.
 
@@ -150,7 +152,7 @@ O frontend interpreta arquivos em `utils/bankFiles.ts` com Papa Parse para CSV, 
 
 A confirmação bloqueia a linha do usuário e repete a conferência. O lote, os vínculos e as novas linhas são gravados na mesma transação. `import_batch` identifica registros criados no lote. `matched_batch` e `matched_before` identificam os vínculos e preservam o estado anterior do pagamento. A reversão exclui as linhas criadas, desfaz os vínculos e marca o lote como desfeito.
 
-A categoria explícita prevalece. Caso contrário, as regras consideram descrição, tipo, valor e cartão, priorizando o texto mais longo. Em seguida entram o histórico e as sugestões por palavras-chave. Os avisos combinam previsão, recebimentos, metas e histórico de lotes. O banco guarda o estado de leitura por usuário.
+A categoria explícita prevalece. Caso contrário, as regras consideram descrição, tipo, valor e cartão, priorizando o texto mais longo. Em seguida entram o histórico do usuário e as sugestões por palavras-chave limitadas às categorias cadastradas para aquele tipo. Na falta de correspondência, a prévia solicita uma categoria antes de importar. Os avisos combinam previsão, recebimentos, metas e histórico de lotes. O banco guarda o estado de leitura por usuário.
 
 [BankFeed](../backend/src/services/BankFeed.ts) consulta o Pluggy apenas para o usuário configurado. A integração busca até dez páginas de 500 itens nos últimos 30 dias. Filtra lançamentos efetivados em reais e envia linhas normalizadas para o mesmo fluxo de revisão da importação. As credenciais ficam no backend.
 
