@@ -50,6 +50,17 @@ declare module "lucide-react" {
   export const AlertCircle: LucideIcon;
   export const Sparkles: LucideIcon;
 
+  export const Upload: LucideIcon;
+  export const Download: LucideIcon;
+  export const ListChecks: LucideIcon;
+  export const Bookmark: LucideIcon;
+  export const Banknote: LucideIcon;
+  export const ReceiptText: LucideIcon;
+  export const Calculator: LucideIcon;
+  export const Split: LucideIcon;
+  export const Database: LucideIcon;
+  export const Repeat2: LucideIcon;
+
   const icons: Record<string, LucideIcon>;
   export default icons;
 }

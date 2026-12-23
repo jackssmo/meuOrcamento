@@ -292,7 +292,19 @@ export const Sparkles = createIcon(
   <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
 );
 
+export const Upload = createIcon(<path d="M4 15v5h16v-5M12 15V3M7 8l5-5 5 5" />);
+export const Download = createIcon(<path d="M4 15v5h16v-5M12 3v12M7 10l5 5 5-5" />);
+export const ListChecks = createIcon(<path d="M3 6l2 2 4-5M3 16l2 2 4-5M12 6h9M12 16h9" />);
+export const Bookmark = createIcon(<path d="M6 3h12v18l-6-4-6 4Z" />);
+export const Banknote = createIcon(<path d="M2 5h20v14H2zM5 12h.5m13 0h.5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" />);
+export const ReceiptText = createIcon(<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21ZM9 8h6M9 13h6" />);
+export const Calculator = createIcon(<path d="M5 2h14v20H5ZM9 6h6v3H9zM9 13h.1M12 13h.1M15 13h.1M9 17h.1M12 17h.1M15 17h.1" />);
+export const Split = createIcon(<path d="M12 21V12L4 4M4 10V4h6M15 9l5-5M14 4h6v6" />);
+export const Database = createIcon(<path d="M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0" />);
+export const Repeat2 = createIcon(<path d="M3 11V8a2 2 0 0 1 2-2h15l-4-4M20 6l-4 4M21 13v3a2 2 0 0 1-2 2H4l4 4M4 18l4-4" />);
+
 const Icons = {
+  Upload, Download, ListChecks, Bookmark, Banknote, ReceiptText, Calculator, Split, Database, Repeat2,
   LayoutDashboard,
   ArrowLeftRight,
   Target,
