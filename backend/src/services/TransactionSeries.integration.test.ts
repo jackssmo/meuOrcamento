@@ -20,6 +20,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionRepository } from '../repositories/TransactionRepository';
 import { UserRepository } from '../repositories/UserRepository';
+import { UserService } from './UserService';
 import { TransactionService } from './TransactionService';
 
 const db = new PGlite();
@@ -147,6 +148,37 @@ describe('balances, cards and goals in PostgreSQL', () => {
     const json = vi.fn().mockReturnThis();
     return { status, json, res: { status, json, send: vi.fn() } as unknown as Response };
   }
+
+  it('starts with empty personal lists and only reuses the owner’s categories and cards', async () => {
+    const { id } = await new UserService(new UserRepository()).registerUser('Pessoa', 'new@example.com', 'test-password');
+    expect(id).toBeDefined();
+    const list = async (resource: 'cards' | 'categories', options?: string) => {
+      const result = response();
+      await controller.list(resource, request({ options }, id!), result.res);
+      return result.json.mock.calls[0]![0];
+    };
+    await controller.create('cards', request({ name: 'Privado' }), response().res);
+    await service.createTransaction(1, expense);
+    expect(await list('cards')).toEqual([]);
+    expect(await list('categories')).toEqual([]);
+    expect(await list('categories', '1')).toEqual([]);
+    const row = { description: 'Mercado Central', type: 'expense' as const, amount: 25, date: '2020-01-01',
+      account_id: null, card: null, is_paid: true, reference: null };
+    expect((await reviewRows(id!, [row]))[0]).toMatchObject({ category: '', source: 'fallback' });
+    await expect(commitImport(id!, '109bc235-f20a-4aed-83f1-5bdd67b6a958', 'file.csv', [row])).rejects.toThrow('categoria');
+    await controller.create('cards', request({ name: 'Meu cartão' }, id!), response().res);
+    await controller.create('categories', request({ name: 'Alimentação', type: 'expense' }, id!), response().res);
+    expect(await list('cards')).toMatchObject([{ name: 'Meu cartão' }]);
+    expect((await reviewRows(id!, [row]))[0]).toMatchObject({ category: 'alimentação', source: 'automatic' });
+    expect((await reviewRows(1, [row]))[0]).toMatchObject({ category: '', source: 'fallback' });
+    await service.createTransaction(id!, { ...expense, category: 'alimentação' });
+    await service.createTransaction(id!, { ...income, category: 'freela' });
+    expect(await list('categories', '1')).toEqual([
+      { name: 'Alimentação', type: 'expense', historical: false },
+      { name: 'freela', type: 'income', historical: true },
+    ]);
+    expect(await list('categories')).toMatchObject([{ name: 'Alimentação' }]);
+  });
 
   it('calendar includes bill items from prior months without duplicating transactions or exposing foreign cards', async () => {
     await db.exec(`INSERT INTO cards (user_id, name, closing_day, due_day) VALUES
@@ -425,6 +457,50 @@ describe('balances, cards and goals in PostgreSQL', () => {
       const profile = response();
       await auth.profile(request({}), profile.res);
       expect(profile.json.mock.calls[0]![0]).toMatchObject({ id: 1, cycle_day: 25 });
+    } finally {
+      await users.updateCycleDay(1, 1);
+    }
+  });
+
+  it('keeps paid and pending installments in their calendar months while payday funds the next budget', async () => {
+    const users = new UserRepository();
+    try {
+      await users.updateCycleDay(1, 0);
+      await db.exec("INSERT INTO cards (user_id, name, closing_day, due_day) VALUES (1, 'Azul', 10, 20)");
+      await service.createTransaction(1, { ...purchase, amount: 16.50, date: '2026-10-31', card: 'Azul' });
+      await service.togglePaymentStatus(2, 1, true);
+      await service.createTransaction(1, { ...income, category: 'salario', date: '2026-11-30', amount: 300 });
+      await service.createTransaction(1, { ...expense, date: '2027-01-31', amount: 10 });
+      const paid = (month: number) => service.getTransactionsByUserId(1, {
+        month, year: 2026, status: 'paid', page: 1, pageSize: 20,
+      });
+      expect(await paid(11)).toMatchObject({ total: 1, rows: [{ installment_number: 2, is_paid: true }] });
+      expect(await paid(12)).toMatchObject({ total: 0, rows: [] });
+      expect(await service.getTransactionSummary(1, 11, 2026)).toMatchObject({ paidExpense: 5.5, totalIncome: 0 });
+      expect(await service.getTransactionSummary(1, 12, 2026)).toMatchObject({ pendingExpense: 5.5, totalIncome: 300, paidExpense: 0 });
+      expect((await service.getTransactionSummary(1, 1, 2027)).totalExpense).toBe(10);
+      expect((await service.getTransactionSummary(1, 2, 2027)).totalExpense).toBe(0);
+      expect((await readBudget(1, { month: 12, year: 2026 })).unplanned).toEqual([{ category: 'compras', spent_amount: 5.5 }]);
+      const monthly = response();
+      await controller.report(request({ month: 12, year: 2026 }), monthly.res);
+      expect(monthly.json.mock.calls[0]![0].byCard).toMatchObject([{ card: 'Azul', paid_total: '5.50' }]);
+      expect(monthly.json.mock.calls[0]![0].daily).toMatchObject([
+        { date: '2026-11-30', type: 'income' }, { date: '2026-12-31', type: 'expense' },
+      ]);
+      const yearly = response();
+      await controller.report(request({ year: 2026 }), yearly.res);
+      expect(yearly.json.mock.calls[0]![0].monthly.map((r: Record<string, string>) =>
+        [r.month, Number(r.income), Number(r.expense)])).toEqual([[10, 0, 5.5], [11, 0, 5.5], [12, 300, 5.5]]);
+      const range = { start: '2026-12-01', end: '2026-12-31', compareStart: '2026-11-01', compareEnd: '2026-11-30', scope: 'all' as const };
+      const report = await readAdvancedReport(1, { ...range, basis: 'budget' });
+      expect(report.flows).toMatchObject([
+        { period: 'comparison', type: 'expense', amount: 5.5 },
+        { period: 'primary', type: 'income', amount: 300 },
+        { period: 'primary', type: 'expense', amount: 5.5 },
+      ]);
+      const actual = await readAdvancedReport(1, range);
+      expect(actual.flows).toContainEqual(expect.objectContaining({ period: 'comparison', type: 'income', date: '2026-11-30' }));
+      expect(actual.changes).toEqual(report.changes);
     } finally {
       await users.updateCycleDay(1, 1);
     }
@@ -805,7 +881,7 @@ describe('accounts and internal transfers', () => {
   const transfer = { source_account_id: 1, destination_account_id: 2, amount: 0.29, date: '2020-02-03' };
 
   beforeEach(async () => {
-    await db.exec(`TRUNCATE personal_items, financial_snapshots, import_batches, category_rules, saved_filters, notification_reads, account_transfers, recurrences, transactions, goal_movements, goals, accounts RESTART IDENTITY;
+    await db.exec(`TRUNCATE categories, personal_items, financial_snapshots, import_batches, category_rules, saved_filters, notification_reads, account_transfers, recurrences, transactions, goal_movements, goals, accounts RESTART IDENTITY;
       INSERT INTO accounts (user_id, name, type, initial_balance) VALUES
         (1, 'Corrente', 'checking', 100.10), (1, 'Carteira', 'cash', 0.20), (2, 'Outra', 'savings', 700)`);
   });
@@ -831,7 +907,7 @@ describe('accounts and internal transfers', () => {
         ALTER COLUMN user_id TYPE bigint, ALTER COLUMN account_id TYPE bigint`);
     try {
       const id = '332b4fd4-fcf4-4ce0-99cb-13a6b140ffcd';
-      const row = { description:'Salário',type:'income' as const,amount:1.23,date:'2021-01-01',
+      const row = { description:'Salário',category:'pagamento',type:'income' as const,amount:1.23,date:'2021-01-01',
         account_id:1,card:null,is_paid:true,reference:null };
       await commitImport(1,id,'banco.xlsx',[row]);
       expect((await reviewRows(1,[row]))[0]).toMatchObject({duplicate:'similar'});
@@ -846,6 +922,7 @@ describe('accounts and internal transfers', () => {
 
   it('previews, rechecks and undoes only the owner’s imported rows', async () => {
     await service.createTransaction(1, purchase);
+    await controller.create('categories', req({ name: 'Alimentacao', type: 'expense' }), response().res);
     const file = 'extrato.ofx';
     const id = 'b3913c18-7905-408f-99ca-f8722f442116';
     const row = { description:'Mercado Ramos',type:'expense' as const,amount:0.29,date:'2020-01-01',

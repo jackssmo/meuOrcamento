@@ -11,6 +11,17 @@ function session(t) {
   return client;
 }
 
+test("category choices follow saved categories and transaction history", async t => {
+  const client = session(t);
+  for (const change of ["categories", "transactions"]) {
+    client.setQueryData(keys.categoryOptions, []);
+    client.setQueryData(["suggestion", "expense", "mercado"], "old");
+    await refreshAfterChange(client, change);
+    assert.equal(client.getQueryData(keys.categoryOptions), undefined);
+    assert.equal(client.getQueryData(["suggestion", "expense", "mercado"]), undefined);
+  }
+});
+
 test("advanced reports refresh when balances or transactions change", async t => {
   const client = session(t);
   for (const change of ["accounts", "transfers", "cards", "transactions"]) {

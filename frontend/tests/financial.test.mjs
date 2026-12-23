@@ -49,6 +49,13 @@ test("CSV export keeps cent values and neutralizes spreadsheet formulas", () => 
   assert.equal(rows[0].type,"expense");
 });
 
+import { displayName } from "../src/utils/transactionDisplay.ts";
+test("category labels support personal names with accents and older transaction keys", () => {
+  assert.equal(displayName("manutenção elétrica"), "Manutenção Elétrica");
+  assert.equal(displayName("impostos"), "Impostos");
+  assert.equal(displayName("alimentacao"), "Alimentação");
+});
+
 import { buildReport, presetRange, savingsRate, rateChange } from "../src/utils/advancedReport.ts";
 import { calendarDays, forecast } from "../src/utils/timeline.ts";
 import { budgetProgress, budgetTotals, transferable } from "../src/utils/budgets.ts";
@@ -57,7 +64,7 @@ import assert from "node:assert/strict";
 import { financeToday, formatDate, goalPlan, goalProgress, splitAmountInCents } from "../src/utils/formatters.ts";
 import { cardLimits, cardReport } from "../src/utils/cardReport.ts";
 import { subscriptionCosts, similarCharge, dueLabel } from "../src/utils/recurrences.ts";
-import { billDates, billForPurchase, billStatus, cycleDates, LAST_WEEKDAY, periodForDate, recurringDate } from "../src/utils/financialCycle.ts";
+import { billDates, billForPurchase, billStatus, budgetChartDates, cycleDates, expenseCycleDay, LAST_WEEKDAY, periodForDate, recurringDate } from "../src/utils/financialCycle.ts";
 
 test("reports follow the salary cycle, preserve cents and keep the portfolio independent of spending filters", () => {
   assert.deepEqual(presetRange("2026",25), {start:"2025-12-25",end:"2026-12-24"});
@@ -250,6 +257,21 @@ test("the salary starts the next budget, including at the turn of the year", () 
   assert.equal(dates[0], "2026-12-25");
   assert.equal(dates.at(-1), "2027-01-24");
   assert.equal(cycleDates(0, 2027, 25)[0], "2026-11-25");
+});
+
+test("payday keeps installments in their calendar month and shows both ends of the chart", () => {
+  const day = expenseCycleDay(LAST_WEEKDAY);
+  assert.deepEqual(periodForDate("2026-11-30", day), { month: 11, year: 2026 });
+  assert.deepEqual(periodForDate("2026-11-30", LAST_WEEKDAY), { month: 12, year: 2026 });
+  assert.deepEqual(periodForDate("2026-12-31", day), { month: 12, year: 2026 });
+  assert.deepEqual(periodForDate("2027-01-31", day), { month: 1, year: 2027 });
+  assert.deepEqual(budgetChartDates(12, 2026, LAST_WEEKDAY), ["2026-11-30", ...cycleDates(12, 2026, 1)]);
+  assert.deepEqual(budgetChartDates(2, 2027, LAST_WEEKDAY).slice(0, 4),
+    ["2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"]);
+  assert.deepEqual(presetRange("2026-11", LAST_WEEKDAY), { start: "2026-11-01", end: "2026-11-30" });
+  assert.deepEqual(presetRange("2026", LAST_WEEKDAY), { start: "2026-01-01", end: "2026-12-31" });
+  assert.equal(expenseCycleDay(25), 25);
+  assert.deepEqual(budgetChartDates(12, 2026, 25), cycleDates(12, 2026, 25));
 });
 
 test("last weekday separates January and February paydays across weekend cutoffs", () => {

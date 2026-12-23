@@ -65,6 +65,12 @@ export function useCards(enabled = true) {
   return useFinancialQuery<CardItem[]>(keys.cards, "/financial/cards", undefined, enabled);
 }
 
+export type CategoryOption = Pick<Category, "name" | "type"> & { historical: boolean };
+
+export function useCategoryOptions() {
+  return useFinancialQuery<CategoryOption[]>(keys.categoryOptions, "/financial/categories", { options: 1 });
+}
+
 export function useCategories(enabled = true) {
   return useFinancialQuery<Category[]>(keys.categories, "/financial/categories", undefined, enabled);
 }

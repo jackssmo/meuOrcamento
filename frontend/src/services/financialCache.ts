@@ -26,16 +26,17 @@ export const keys = {
   goals: ["goals"],
   accounts: ["accounts"],
   categories: ["categories"],
+  categoryOptions: ["categoryOptions"],
 } as const;
 
 const affected = {
   tools: ["tools", "suggestion"],
-  transactions: ["tools", "suggestion", "advanced", "timeline", "transactions", "summary", "reports", "cards", "accounts", "recurrences", "budgets"],
+  transactions: ["categoryOptions", "tools", "suggestion", "advanced", "timeline", "transactions", "summary", "reports", "cards", "accounts", "recurrences", "budgets"],
   budgets: ["budgets"],
   transfers: ["advanced", "accounts", "transfers"],
   cards: ["advanced", "timeline", "cards", "transactions", "reports", "recurrences"],
   goals: ["goals"],
-  categories: ["categories"],
+  categories: ["categories", "categoryOptions", "suggestion"],
   accounts: ["advanced", "timeline", "accounts", "summary", "transactions", "transfers"],
 } as const;
 

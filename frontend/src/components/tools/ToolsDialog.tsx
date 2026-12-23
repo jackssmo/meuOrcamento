@@ -155,11 +155,12 @@ function Presets({ rules, cards, categories, filters, restore, data, run }: Tool
         <label>Descrição contém<input required name="pattern" maxLength={120} placeholder="Ex. Mercado Central" /></label>
         <div className="grid grid-cols-2 gap-2">
           <label>Tipo<select name="kind"><option value="both">Ambos</option><option value="expense">Despesa</option><option value="income">Receita</option></select></label>
-          <label>Categoria<select name="category">{categories.map(c => <option key={c} value={c}>{displayName(c)}</option>)}</select></label>
+          <label>Categoria<select required name="category"><option value="">Selecione</option>{categories.map(c => <option key={c} value={c}>{displayName(c)}</option>)}</select></label>
         </div>
       </> : <label>Nome do filtro<input required name="name" maxLength={80} placeholder="Compras pendentes" /></label>}
       <p>{rules ? "Repetir texto e tipo atualiza a regra." : "Repetir um nome atualiza o filtro salvo."}</p>
-      <button className="tool-primary">{rules ? "Salvar regra" : "Salvar filtro"}</button>
+      {rules && !categories.length && <p>Cadastre uma categoria em Ajustes → Categorias para criar sua primeira regra.</p>}
+      <button className="tool-primary" disabled={rules && !categories.length}>{rules ? "Salvar regra" : "Salvar filtro"}</button>
     </form>
     <ul className="tool-list">{(rules ? data.rules : data.filters).map(row => <li key={row.id}>
       {"pattern" in row ? <span className="flex-1">{row.pattern}<small>{{both:"Ambos",expense:"Despesa",income:"Receita"}[row.kind]} · {displayName(row.category)} {row.card} {row.min_amount!=null&&" · De "+formatCurrency(Number(row.min_amount))} {row.max_amount!=null&&" até "+formatCurrency(Number(row.max_amount))}</small></span> :

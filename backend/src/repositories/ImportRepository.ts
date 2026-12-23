@@ -28,7 +28,9 @@ export async function categorizer(user: number, connection: Connection = db) {
     byCategory.set(item.category, score);
     if (score > (byCategory.get(past.get(key) ?? '') ?? 0)) past.set(key, item.category);
   }
-  const defaults: [RegExp, string][] = [
+  const registered = await connection.query<{ name: string; type: string }>(
+    'SELECT name, type FROM categories WHERE user_id = $1 ORDER BY id DESC', [user]);
+  const keywords: [RegExp, string][] = [
     [/\b(supermercado|mercado|padaria|restaurante|ifood|lanchonete)\b/, 'alimentacao'],
     [/\b(uber|taxi|gasolina|combustivel|metro|estacionamento)\b/, 'transporte'],
     [/\b(farmacia|hospital|clinica|drogaria)\b/, 'saude'],
@@ -43,9 +45,12 @@ export async function categorizer(user: number, connection: Connection = db) {
     if (rule) return { category: String(rule.category), source: 'rule' };
     const previous = past.get(matchKey(description, type));
     if (previous) return { category: previous, source: 'history' };
-    const category = type === 'expense' ? defaults.find(([re]) => re.test(label))?.[1]
+    const keyword = type === 'expense' ? keywords.find(([re]) => re.test(label))?.[1]
       : /\b(salario|folha de pagamento)\b/.test(label) ? 'salario' : undefined;
-    return category ? { category, source: 'automatic' } : { category: 'outros', source: 'fallback' };
+    const match = keyword && registered.rows.find(c =>
+      (c.type === 'both' || c.type === type) && normalize(c.name) === keyword);
+    return match ? { category: match.name.trim().toLowerCase(), source: 'automatic' }
+      : { category: '', source: 'fallback' };
   };
 }
 
@@ -130,6 +135,9 @@ export function commitImport(user: number, id: string, filename: string, rows: I
     const reviewed = await reviewRows(user, rows, client);
     if (reviewed.some(r => r.duplicate === 'reference' || (r.duplicate && !r.allowSimilar && !r.match))) {
       throw fail('Há lançamentos repetidos. Atualize a prévia antes de confirmar.');
+    }
+    if (reviewed.some(row => !row.match && !row.category)) {
+      throw fail('Informe uma categoria para cada lançamento antes de importar.');
     }
     const batch = await client.query(
       'INSERT INTO import_batches(id,user_id,filename,imported) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id',

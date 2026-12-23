@@ -119,14 +119,15 @@ export function ImportPanel({ accounts, cards, categories, run, complete }: Tool
   const selected = preview.rows.filter(row => row.selected);
   const total = selected.reduce((sum,r) => sum + (r.type === "expense" ? -1 : 1) * toCents(r.amount), 0);
   const duplicates = preview.rows.filter(r => r.duplicate).length;
-  const options = [...new Set([...categories,...preview.rows.map(row => row.category)])];
+  const options = [...new Set([...categories, ...preview.rows.map(row => row.category.trim()).filter(Boolean)])];
+  const missing = selected.filter(row => !row.match && !row.category.trim()).length;
   function change(index: number, update: Partial<Reviewed>) {
     setPreview(old => old && ({...old,rows:old.rows.map((r,i) => index === i ? {...r,...update} : r)}));
   }
   async function commit() {
-    if (!preview || !selected.length) return;
+    if (!preview || !selected.length || missing) return;
     const ok = await run(async () => {
-      const rows = selected.map(row => ({ ...row, allowSimilar:row.duplicate === "similar" }));
+      const rows = selected.map(row => ({ ...row, category: row.category.trim() || undefined, allowSimilar:row.duplicate === "similar" }));
       const result = await api.post("/financial/tools/imports",{ id:preview.id, filename, rows });
       return result.data.imported + " lançamento(s) importado(s).";
     },"transactions");
@@ -145,6 +146,10 @@ export function ImportPanel({ accounts, cards, categories, run, complete }: Tool
       <h3>Prévia · {filename}</h3>
       <p>{selected.length} de {preview.rows.length} selecionados · Resultado de {formatCurrency(total/100)}</p>
       {problems}
+      <datalist id="import-categories">
+        {options.map(c => <option key={c} value={c}>{displayName(c)}</option>)}
+      </datalist>
+      {missing > 0 && <p className="tool-warning">Faltam categorias em {missing} lançamento(s). Digite um nome ou escolha uma categoria da lista.</p>}
       {duplicates > 0 && <p className="tool-warning">{duplicates} possível(is) duplicidade(s) desmarcada(s) por padrão. Se duas compras iguais forem legítimas, marque a semelhante. IDs bancários repetidos ficam bloqueados.</p>}
       <div className="tool-actions">
         <button onClick={() => setPreview(undefined)}>Revisar colunas</button>
@@ -175,10 +180,9 @@ export function ImportPanel({ accounts, cards, categories, run, complete }: Tool
               Ao vincular, preservamos a compra e a categoria originais.
             </label>}
             {!row.match && <label className="w-full sm:w-44">{sources[row.source]}
-              <select aria-label={"Categoria de " + row.description} value={row.category}
-                onChange={e => change(index,{category:e.target.value,source:"manual"})}>
-                {options.map(c => <option key={c} value={c}>{displayName(c)}</option>)}
-              </select>
+              <input aria-label={"Categoria de " + row.description} value={row.category} list="import-categories"
+                placeholder="Digite ou escolha" maxLength={80}
+                onChange={e => change(index,{category:e.target.value,source:"manual"})} />
             </label>}
           </li>;
         })}
@@ -188,7 +192,7 @@ export function ImportPanel({ accounts, cards, categories, run, complete }: Tool
         <span>{page+1} de {Math.ceil(preview.rows.length/perPage)}</span>
         <button disabled={(page+1)*perPage >= preview.rows.length} onClick={() => setPage(page+1)}>Próxima</button>
       </div>}
-      <button className="tool-primary" disabled={!selected.length} onClick={commit}>Confirmar importação ({selected.length})</button>
+      <button className="tool-primary" disabled={!selected.length || missing > 0} onClick={commit}>Confirmar importação ({selected.length})</button>
     </div>
   );
 }

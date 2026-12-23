@@ -1,11 +1,18 @@
-import { DEFAULT_CATEGORY_LABELS } from "../constants/designSystem";
+// Display old, unaccented transaction keys without creating selectable categories.
+const legacyLabels: Record<string, string> = {
+  alimentacao: "Alimentação",
+  salario: "Salário",
+  saude: "Saúde",
+  educacao: "Educação",
+  dividas: "Dívidas",
+};
 
 export type GroupMode = "list" | "card" | "category";
 
 export function displayName(value: string): string {
   const normalized = value.toLowerCase().trim();
-  if (Object.hasOwn(DEFAULT_CATEGORY_LABELS, normalized)) {
-    return DEFAULT_CATEGORY_LABELS[normalized];
+  if (Object.hasOwn(legacyLabels, normalized)) {
+    return legacyLabels[normalized];
   }
-  return value.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
+  return value.replace(/_/g, " ").replace(/(^|\s)\p{L}/gu, l => l.toLocaleUpperCase("pt-BR"));
 }
