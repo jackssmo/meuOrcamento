@@ -46,36 +46,14 @@ export function Login() {
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center bg-[#fbf9f4] p-4 sm:p-6 select-none">
+    <div className="auth-page min-h-screen w-full flex flex-col justify-center items-center bg-[#fbf9f4] p-4 sm:p-6 select-none">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_4px_24px_rgba(21,46,34,0.06)] border border-[#e8e1d5] overflow-hidden">
-        {/* Cabeçalho de Destaque Verde-Floresta */}
-        <div className="bg-[#152e22] p-8 text-left relative overflow-hidden">
-          <div className="flex items-center gap-2.5 mb-8">
-            <div className="grid place-items-center w-9 h-9 rounded-xl bg-[#236344] text-white shadow-xs">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <span className="text-xs font-bold tracking-widest text-[#a2bdac] uppercase">
-              Meu Orçamento
-            </span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
-            Boas-vindas de volta.
-          </h1>
-          <p className="text-[#a2bdac] text-xs sm:text-sm mt-1.5 leading-relaxed font-normal">
-            Clareza, controle e sobriedade para as suas finanças.
-          </p>
-
-          {/* Sutil detalhe de textura decorativa */}
-          <div className="absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-[#236344]/20 pointer-events-none blur-xl" />
-        </div>
-
-        {/* Formulário Editorial */}
-        <div className="p-7 sm:p-8">
-          <h2 className="text-base font-bold text-[#1b2920] mb-5 tracking-tight">
-            Acesse sua conta
-          </h2>
-
+        <header>
+          <span><Wallet size={23} /></span>
+          <p>Meu Orçamento</p>
+          <h1>Acesse sua conta</h1>
+        </header>
+        <div className="auth-form">
           <form className="space-y-4" onSubmit={handleLogin}>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
