@@ -35,7 +35,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
     <div className={desktop
       ? "desk-shell" + (isSidebarCollapsed ? " is-collapsed" : "")
       : "mobile-shell min-h-screen bg-[#fbf9f4] text-[#1b2920] flex"}>
-      {desktop ? <DesktopSidebar collapsed={isSidebarCollapsed} toggle={toggleSidebar} /> : <Sidebar />}
+      {desktop ? <DesktopSidebar collapsed={isSidebarCollapsed} toggle={toggleSidebar} /> : <Sidebar isCollapsed={isSidebarCollapsed} toggle={toggleSidebar} />}
 
       <div className={desktop ? "desk-content" :
         "flex-1 flex flex-col min-w-0 transition-all duration-200 " + (isSidebarCollapsed ? "md:ml-20" : "md:ml-64")}>

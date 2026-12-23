@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -25,21 +24,14 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/transactions", label: "Transações", icon: ArrowLeftRight },
   { to: "/reports", label: "Relatórios", icon: PieChart },
   { to: "/planning", label: "Planejamento", icon: Target },
+  { to: "/personal", label: "Meu planejamento", icon: Wallet },
   { to: "/settings", label: "Conta e Ajustes", icon: SlidersHorizontal },
 ];
 
-export function Sidebar() {
+export function Sidebar({ isCollapsed, toggle }: { isCollapsed: boolean; toggle: () => void }) {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { openNewTransaction } = useFinancial();
-
-  const [isCollapsed, setIsCollapsed] = useState(() => {
-    return localStorage.getItem("sidebar_collapsed") === "true";
-  });
-
-  useEffect(() => {
-    localStorage.setItem("sidebar_collapsed", String(isCollapsed));
-  }, [isCollapsed]);
 
   function handleLogout() {
     signOut();
@@ -48,14 +40,14 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`hidden md:flex flex-col fixed inset-y-0 left-0 z-30 bg-[#152e22] text-[#dbe9e0] border-r border-[#1f3d30] transition-all duration-200 select-none ${
+      className={`hidden md:flex flex-col fixed inset-y-0 left-0 z-30 bg-white text-[#152e22] border-r border-[#e8e1d5] transition-all duration-200 select-none ${
         isCollapsed ? "w-20" : "w-64"
       }`}
     >
       {/* Botão de recolher/expandir */}
       <button
         type="button"
-        onClick={() => setIsCollapsed((prev) => !prev)}
+        onClick={toggle}
         className="absolute -right-3 top-7 z-40 grid place-items-center w-6 h-6 rounded-full bg-white text-[#236344] border border-[#c8d9ce] shadow-md hover:bg-[#f4efe6] transition-transform cursor-pointer"
         title={isCollapsed ? "Expandir menu" : "Recolher menu"}
         aria-label={isCollapsed ? "Expandir menu" : "Recolher menu"}
@@ -70,10 +62,10 @@ export function Sidebar() {
         </div>
         {!isCollapsed && (
           <div className="overflow-hidden">
-            <h1 className="text-base font-bold text-white tracking-tight leading-none">
+            <h1 className="text-base font-bold tracking-tight leading-none">
               Meu Orçamento
             </h1>
-            <p className="text-[11px] text-[#a2bdac] mt-1 font-medium tracking-wide uppercase">
+            <p className="text-[11px] text-[#64756a] mt-1 font-medium tracking-wide uppercase">
               Gestão Pessoal
             </p>
           </div>
@@ -107,8 +99,8 @@ export function Sidebar() {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition-all ${
                   isActive
-                    ? "bg-[#ffffff14] text-white font-semibold shadow-xs"
-                    : "text-[#a2bdac] hover:text-white hover:bg-[#ffffff0c]"
+                    ? "bg-[#eef7f2] text-[#236344] font-semibold"
+                    : "text-[#52665b] hover:text-[#236344] hover:bg-[#fbf9f4]"
                 } ${isCollapsed ? "justify-center px-0" : ""}`
               }
             >
@@ -120,9 +112,9 @@ export function Sidebar() {
       </nav>
 
       {/* Rodapé da Sidebar: Usuário e Sair */}
-      <div className="p-3 border-t border-[#1f3d30]">
+      <div className="p-3 border-t border-[#e8e1d5]">
         <div
-          className={`flex items-center gap-3 p-2.5 rounded-xl bg-[#ffffff08] ${
+          className={`flex items-center gap-3 p-2.5 rounded-xl ${
             isCollapsed ? "justify-center p-2" : ""
           }`}
         >
@@ -131,10 +123,10 @@ export function Sidebar() {
           </div>
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-white truncate">
+              <p className="text-xs font-semibold truncate">
                 {user?.name || "Usuário"}
               </p>
-              <p className="text-[10px] text-[#a2bdac] truncate">
+              <p className="text-[10px] text-[#64756a] truncate">
                 {user?.email || "Conta ativa"}
               </p>
             </div>
@@ -143,7 +135,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={handleLogout}
-              className="p-1.5 text-[#a2bdac] hover:text-white hover:bg-[#ffffff10] rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 text-[#64756a] hover:text-[#236344] hover:bg-[#eef7f2] rounded-lg transition-colors cursor-pointer"
               title="Sair da conta"
             >
               <LogOut className="w-4 h-4" />

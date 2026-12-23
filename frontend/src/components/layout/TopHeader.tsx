@@ -18,6 +18,7 @@ const PAGE_METADATA: Record<string, { title: string; subtitle: string }> = {
     title: "Planejar",
     subtitle: "Gerencie orçamentos, cartões, recorrências e metas.",
   },
+  "/personal": { title: "Meu planejamento", subtitle: "Organize sua renda e seus compromissos." },
   "/settings": {
     title: "Ajustes",
     subtitle: "Gerencie suas informações pessoais e categorias.",
@@ -29,7 +30,10 @@ export function TopHeader() {
   const { openNewTransaction } = useFinancial();
   const { user } = useAuth();
 
-  const tab = location.pathname === "/planning" && new URLSearchParams(location.search).get("tab");
+  const tab = new URLSearchParams(location.search).get("tab");
+  const showPeriod = ["/dashboard", "/transactions"].includes(location.pathname)
+    || (location.pathname === "/planning" && (!tab || ["cards", "budgets", "calendar"].includes(tab)))
+    || (location.pathname === "/settings" && tab === "accounts");
   const metadata = PAGE_METADATA[location.pathname] || {
     title: "Meu Orçamento",
     subtitle: "Gestão financeira pessoal com clareza.",
@@ -62,7 +66,7 @@ export function TopHeader() {
         {/* Lado Direito: Seletor de Período e Ações */}
         <div className="flex items-center gap-2.5 sm:gap-3">
           {/* Seletor Global de Período */}
-          {location.pathname !== "/personal" && location.pathname !== "/reports" && tab !== "forecast" && <PeriodSelector compact calendar={tab === "calendar"} />}
+          {showPeriod && <PeriodSelector compact calendar={tab === "calendar"} />}
 
           {/* Botão de Lançamento no Desktop */}
           <button

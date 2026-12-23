@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight, ChevronLeft, ChevronRight, CreditCard, Landmark, LayoutDashboard,
-  Calendar, Bell, Clock, TrendingUp, PieChart, LogOut, Plus, Search, SlidersHorizontal, Tags, Target, Wallet,
+  Calendar, Bell, ListChecks, Clock, TrendingUp, PieChart, LogOut, Plus, Search, SlidersHorizontal, Tags, Target, Wallet,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useFinancial } from "../../hooks/useFinancial";
@@ -101,20 +101,28 @@ export function DesktopSidebar({ collapsed, toggle }: { collapsed: boolean; togg
 export function DesktopHeader() {
   const active = useSection();
   const { user } = useAuth();
-  const { openNewTransaction, periodLabel, cycleRange } = useFinancial();
+  const { openNewTransaction, periodLabel, budgetLabel } = useFinancial();
   const home = active?.to === "/dashboard";
+  const section = sections.find(group => group.links.some(link => link.to === active?.to));
+  const showPeriod = ["/dashboard", "/transactions", "/planning", "/planning?tab=budgets",
+    "/planning?tab=calendar", "/settings?tab=accounts"].includes(active?.to ?? "");
   return (
     <header className="desk-header">
       <div>
-        <p>{home ? "Olá, " + (user?.name?.trim().split(" ")[0] || "Usuário") : "Meu Orçamento"}</p>
+        <p>{home ? "Olá, " + (user?.name?.trim().split(" ")[0] || "Usuário") : section?.label}</p>
         <h1>{home ? periodLabel : active?.label}</h1>
-        {cycleRange && (home || active?.to === "/transactions") && (
-          <Link to="/settings?tab=preferences" className="text-xs font-semibold text-[#236344] hover:underline">Ciclo de {cycleRange}</Link>
+        {budgetLabel && (home || active?.to === "/transactions") && (
+          <Link to="/settings?tab=preferences" className="text-xs font-semibold text-[#236344] hover:underline">{budgetLabel}</Link>
         )}
       </div>
       <div className="desk-actions">
         <Link to="/transactions?tools=notices" aria-label="Central de notificações" title="Central de notificações" className="rounded-xl border border-[#e8e1d5] bg-white p-2.5 text-[#236344]"><Bell size={17} /></Link>
-        {active?.to !== "/personal" && active?.to !== "/reports" && active?.to !== "/planning?tab=forecast" && <PeriodSelector calendar={active?.to === "/planning?tab=calendar"} />}
+        {active?.to === "/personal" && (
+          <Link to="/transactions?tools=import" className="flex items-center gap-2 rounded-xl border border-[#e8e1d5] bg-white px-3 py-2 text-sm font-semibold text-[#236344]">
+            <ListChecks size={16} /> Conferir extrato
+          </Link>
+        )}
+        {showPeriod && <PeriodSelector calendar={active?.to === "/planning?tab=calendar"} />}
         <button className="btn-primary" onClick={() => openNewTransaction("expense")}>
           <Plus size={16} /> Nova transação
         </button>
