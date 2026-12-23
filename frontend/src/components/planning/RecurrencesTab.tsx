@@ -1,4 +1,4 @@
-import { Calendar, Plus } from "lucide-react";
+import { Calendar, Plus, Repeat2, TrendingUp, ReceiptText } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useFinancial } from "../../hooks/useFinancial";
@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "../../utils/formatters";
 import { dueLabel, frequencies, similarCharge, subscriptionCosts } from "../../utils/recurrences";
 import type { Recurrence } from "../../types/models";
 import { Button } from "../ui/Button";
+import { MetricStrip } from "../ui/FinanceSection";
 import { Card } from "../ui/Card";
 import { FinancialRequestStatus } from "../ui/FinancialRequestStatus";
 
@@ -75,18 +76,12 @@ export function RecurrencesTab() {
           </ul>
         </Card>
       )}
-      <Card padding="md" className="space-y-3">
-        <h3 className="font-bold">Assinaturas ativas</h3>
-        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
-          {([["Média mensal", costs.monthly], ["Estimativa anual", costs.annual]] as const).map(([label, cost]) => (
-            <div key={label} className="rounded-xl bg-[#eef7f2] px-3 py-3 text-[#236344]">
-              <div className="text-xs font-medium">{label}</div>
-              <strong className="text-base sm:text-xl tabular-nums wrap-anywhere">{formatCurrency(cost)}</strong>
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-[#64756a]">Estimativa para um ano completo aos preços atuais. Considera 52 cobranças semanais, 26 quinzenais, 12 mensais ou uma anual.</p>
-      </Card>
+      <MetricStrip items={[
+        { label: "Assinaturas ativas", icon: Repeat2, value: String(schedules.filter(s => s.subscription && !s.paused && !s.finished).length) },
+        { label: "Média mensal", icon: ReceiptText, value: formatCurrency(costs.monthly) },
+        { label: "Estimativa anual", icon: TrendingUp, value: formatCurrency(costs.annual) },
+      ]} />
+      <p className="text-xs text-[#64756a]">Projeção das assinaturas aos preços atuais, com 52 cobranças semanais, 26 quinzenais, 12 mensais ou uma anual.</p>
       {suggestions.length > 0 && (
         <Card padding="md" className="space-y-2">
           <h3 className="font-bold">Possíveis assinaturas</h3>
@@ -106,12 +101,13 @@ export function RecurrencesTab() {
       {!schedules.length && <Card padding="lg" className="text-center text-sm text-[#64756a]">
         Cadastre uma despesa fixa, assinatura ou receita para acompanhar as próximas datas.
       </Card>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="finance-list empty:hidden">
         {schedules.map(item => {
           const duplicate = item.type === "expense" && !item.finished && similarCharge(schedules, item.description, item.amount, item.id);
           const estimate = subscriptionCosts([item]);
           return (
-            <Card key={item.id} padding="md" className="space-y-3 text-sm">
+            <article key={item.id} className="schedule-row">
+              <span className="finance-icon" data-kind={item.type}><Repeat2 size={19} /></span>
               <div className="flex justify-between flex-wrap gap-2">
                 <h4 className="font-bold wrap-anywhere">{item.description}</h4>
                 <strong className="tabular-nums">{formatCurrency(item.amount)}</strong>
@@ -132,7 +128,7 @@ export function RecurrencesTab() {
                   {item.paused ? "Retomar" : "Pausar"}
                 </Button>
               </div>}
-            </Card>
+            </article>
           );
         })}
       </div>

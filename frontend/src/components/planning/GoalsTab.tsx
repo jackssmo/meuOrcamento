@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { CheckCircle2, Clock, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Clock, PiggyBank, Plus, Target } from "lucide-react";
 import { useAccounts, useGoals } from "../../hooks/useFinancialQueries";
 import { formatCurrency, formatDate, goalPlan, toCents } from "../../utils/formatters";
 import { Button } from "../ui/Button";
-import { Card } from "../ui/Card";
+import { RowActions, MetricStrip } from "../ui/FinanceSection";
 import { FinancialRequestStatus } from "../ui/FinancialRequestStatus";
 import { GoalDialog, type GoalAction } from "./GoalDialog";
 import { goalIcons } from "./goalOptions";
@@ -16,26 +16,30 @@ export function GoalsTab({ onDelete }: { onDelete: (id: number, name: string) =>
     return <FinancialRequestStatus queries={[query, accounts]} />;
   }
   const goals = query.data;
+  const target = goals.reduce((sum, g) => sum + toCents(g.target_amount), 0) / 100;
+  const remainingTotal = goals.reduce((sum, g) => sum + Math.max(0, toCents(g.target_amount) - toCents(g.current_amount)), 0) / 100;
   const saved = goals.reduce((sum, g) => sum + toCents(g.current_amount), 0) / 100;
   const names = new Map(accounts.data.map(a => [String(a.id), a.name]));
 
   return (
-    <section className="space-y-5 text-[#1b2920]">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold">Metas financeiras</h3>
-          {goals.length > 0 && <p className="text-sm text-[#64756a]">Total guardado · {formatCurrency(saved)}</p>}
-        </div>
+    <section className="space-y-4">
+      {!!goals.length && <MetricStrip items={[
+        { label: "Total guardado", value: formatCurrency(saved), icon: PiggyBank, tone: "positive" },
+        { label: "Objetivo total", value: formatCurrency(target), icon: Target },
+        { label: "Falta guardar", value: formatCurrency(remainingTotal), icon: Clock },
+      ]} />}
+      <div className="finance-list">
+      <header className="section-head">
+        <h2>Metas financeiras <span className="list-count">{goals.length}</span></h2>
         <Button size="sm" leftIcon={<Plus size={16} />} onClick={() => setAction({ mode: "create" })}>Nova meta</Button>
       </header>
       {!goals.length && (
-        <Card padding="lg" className="space-y-2 text-center">
+        <div className="list-empty">
           <PiggyBank size={40} className="mx-auto text-[#236344]" />
           <p className="font-semibold">O que você quer conquistar?</p>
           <p className="text-sm text-[#64756a]">Crie uma meta com prazo para saber quanto guardar por mês.</p>
-        </Card>
+        </div>
       )}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {goals.map(goal => {
           const { percent, remaining, status, months, monthly } = goalPlan(goal.current_amount, goal.target_amount, goal.deadline);
           const done = status === "completed";
@@ -43,7 +47,7 @@ export function GoalsTab({ onDelete }: { onDelete: (id: number, name: string) =>
           const { Icon } = goalIcons[goal.icon] ?? goalIcons.piggy;
           const account = names.get(String(goal.account_id));
           return (
-            <Card key={goal.id} className="flex min-w-0 flex-col gap-4 text-sm tabular-nums">
+            <article key={goal.id} className="goal-row-detail text-sm tabular-nums">
               <header className="flex items-start gap-2">
                 <span className="rounded-xl p-2.5" style={{ color: goal.color, backgroundColor: goal.color + "16" }}>
                   <Icon size={21} />
@@ -52,14 +56,9 @@ export function GoalsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                   <h4 className="text-base font-bold">{goal.name}</h4>
                   <p className="text-xs text-[#64756a]">{account || "Sem conta vinculada"}</p>
                 </div>
-                <div className="flex">
-                  <button aria-label="Editar meta" className="cursor-pointer rounded-lg p-2 text-[#64756a] hover:bg-[#eef7f2]"
-                    onClick={() => setAction({ mode: "edit", goal })}><Pencil size={16} /></button>
-                  <button aria-label="Excluir meta" className="cursor-pointer rounded-lg p-2 text-[#64756a] hover:bg-[#fdf4f4] hover:text-[#b33a3a]"
-                    onClick={() => onDelete(goal.id, goal.name)}><Trash2 size={16} /></button>
-                </div>
+                <RowActions name={goal.name} edit={() => setAction({ mode: "edit", goal })} remove={() => onDelete(goal.id, goal.name)} />
               </header>
-              <div>
+              <div className="goal-progress">
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
                   <p className="text-xs text-[#64756a]"><strong className="text-base text-[#1b2920]">{formatCurrency(goal.current_amount)}</strong> de {formatCurrency(goal.target_amount)}</p>
                   <strong>{percent}%</strong>
@@ -93,7 +92,7 @@ export function GoalsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                   )}
                 </div>
               )}
-              <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-[#ede7dc] pt-3">
+              <footer className="flex flex-wrap items-center gap-2">
                 <button onClick={() => setAction({ mode: "history", goal })}
                   className="mr-auto inline-flex min-h-10 cursor-pointer items-center gap-1 text-xs font-semibold text-[#52655a] hover:underline">
                   <Clock size={15} /> Histórico
@@ -102,7 +101,7 @@ export function GoalsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                   onClick={() => setAction({ mode: "withdrawal", goal })}>Retirar</Button>
                 <Button size="sm" onClick={() => setAction({ mode: "contribution", goal })}>Aportar</Button>
               </footer>
-            </Card>
+            </article>
           );
         })}
       </div>

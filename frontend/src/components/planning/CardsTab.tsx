@@ -2,13 +2,14 @@ import { FinancialRequestStatus } from "../ui/FinancialRequestStatus";
 import { BillSummary } from "./BillSummary";
 import { cardLimits, cardReport } from "../../utils/cardReport";
 import { useState } from "react";
-import { CreditCard, Plus, Pencil, Trash2, CheckCircle2, AlertCircle, X } from "lucide-react";
+import { CreditCard, Plus, Clock, CheckCircle2, AlertCircle, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";
 import { useCards, useMonthlyReport } from "../../hooks/useFinancialQueries";
 import { BillPaymentDialog, type Bill } from "./BillPaymentDialog";
 import { useSaveResource } from "../../hooks/useFinancialMutations";
 import { useFinancial } from "../../hooks/useFinancial";
+import { MetricStrip, RowActions } from "../ui/FinanceSection";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { toCents, formatCurrency, formatCurrencyInput } from "../../utils/formatters";
@@ -77,23 +78,27 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
   }
   const cards = cardsQuery.data;
   const { total: byCardExpenses, pending: cardUnpaidExpenses } = cardReport(report.data.byCard);
+  const total = cards.reduce((sum, c) => sum + toCents(byCardExpenses[c.name] ?? 0), 0);
+  const pending = cards.reduce((sum, c) => sum + toCents(cardUnpaidExpenses[c.name] ?? 0), 0);
 
   return (
     <>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold text-[#1b2920]">Cartões de Crédito</h3>
-            <p className="text-xs text-[#64756a]">Selecione o mês de vencimento para consultar a fatura.</p>
-          </div>
-          <Button
+      <div className="space-y-4">
+        {cards.length > 0 && <MetricStrip items={[
+          { label: "Faturas de " + MONTH_NAMES[selectedMonth - 1].toLowerCase(), value: formatCurrency(total / 100), icon: CreditCard },
+          { label: "Pago", value: formatCurrency((total - pending) / 100), icon: CheckCircle2, tone: "positive" },
+          { label: "Pendente", value: formatCurrency(pending / 100), icon: Clock, tone: pending ? "pending" : undefined },
+        ]} />}
+        <div className="section-head bare">
+          <h2>Meus cartões <span className="list-count">{cards.length}</span></h2>
+          {cards.length > 0 && <Button
             variant="primary"
             size="sm"
             leftIcon={<Plus className="w-4 h-4" />}
             onClick={openCreateCard}
           >
-            Novo Cartão
-          </Button>
+            Novo cartão
+          </Button>}
         </div>
 
         {cards.length === 0 ? (
@@ -110,7 +115,7 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
             </div>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="invoice-grid">
             {cards.map((c) => {
               const { limit, used, available, usagePercentage, isOverLimit } = cardLimits(c);
 
@@ -119,38 +124,13 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
               const isBillPaid = monthSpent > 0 && monthUnpaid === 0;
 
               return (
-                <Card key={c.id} padding="md" className="space-y-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 rounded-xl bg-[#f4efe6] border border-[#ded7cb] text-[#236344]">
-                        <CreditCard className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="text-base font-bold text-[#1b2920]">{c.name}</h4>
-                        <span className="text-xs text-[#64756a] tabular-nums font-medium">
-                          Fatura de {MONTH_NAMES[selectedMonth - 1]}: {formatCurrency(monthSpent)}
-                        </span>
-                      </div>
+                <Card key={c.id} padding="none" className="invoice-card">
+                  <div className="section-head">
+                    <div className="finance-identity">
+                      <span className="finance-icon" data-kind="credit_card"><CreditCard size={20} /></span>
+                      <div><h3>{c.name}</h3><strong>{formatCurrency(monthSpent)}</strong></div>
                     </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditCard(c)}
-                        className="p-1.5 text-[#64756a] hover:text-[#236344] hover:bg-[#eef7f2] rounded-lg cursor-pointer"
-                        title="Editar cartão"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(c.id, c.name)}
-                        className="p-1.5 text-[#64756a] hover:text-[#b33a3a] hover:bg-[#fdf4f4] rounded-lg cursor-pointer"
-                        title="Excluir cartão"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <RowActions name={c.name} edit={() => openEditCard(c)} remove={() => onDelete(c.id, c.name)} />
                   </div>
 
                   <BillSummary card={c} month={selectedMonth} year={selectedYear} total={monthSpent} pending={monthUnpaid} />
@@ -158,7 +138,7 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                   {/* Métricas de Limite */}
                   {limit > 0 ? (
                     <div className="space-y-3">
-                      <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[#fbf9f4] border border-[#ded7cb] text-center text-xs tabular-nums">
+                      <div className="invoice-limits text-xs tabular-nums">
                         <div>
                           <span className="block text-[#64756a] font-medium text-[11px]">Limite Total</span>
                           <strong className="text-[#1b2920] font-bold text-sm">{formatCurrency(limit)}</strong>
@@ -224,7 +204,7 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                           onClick={() => setCardToPay({ id: c.id, name: c.name, amount: monthUnpaid, month: selectedMonth, year: selectedYear })}
                           className="btn-primary w-full py-2.5 px-4 text-xs font-bold rounded-xl shadow-xs"
                         >
-                          Pagar fatura de {MONTH_NAMES[selectedMonth - 1]} ({formatCurrency(monthUnpaid)})
+                          Pagar fatura · {formatCurrency(monthUnpaid)}
                         </button>
                       )}
                     </div>
@@ -264,7 +244,7 @@ export function CardsTab({ onDelete }: { onDelete: (id: number, name: string) =>
                   maxLength={120}
                   value={cardName}
                   onChange={(e) => setCardName(e.target.value)}
-                  placeholder="Ex.: Nubank Ultravioleta, Itaú Black"
+                  placeholder="Nome do seu cartão"
                   className="bespoke-input text-sm"
                   autoFocus
                 />
