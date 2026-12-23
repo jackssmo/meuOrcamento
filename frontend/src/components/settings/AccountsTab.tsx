@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Landmark, Plus, Pencil, Trash2, Check, X, PiggyBank, Wallet, CreditCard, Sparkles } from "lucide-react";
+import { Landmark, Plus, Check, X, PiggyBank, Wallet, CreditCard, Sparkles } from "lucide-react";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";
+import { RowActions } from "../ui/FinanceSection";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { toCents, formatCurrency, formatCurrencyInput } from "../../utils/formatters";
@@ -127,149 +128,47 @@ export function AccountsTab({ onDelete }: { onDelete: (id: number, name: string)
   return (
     <>
       <div className="space-y-6">
-        <Card padding="md">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Card padding="none" className="finance-list">
+          <header className="section-head">
             <div>
-              <h3 className="text-base font-bold text-[#1b2920]">
-                Instituições e Contas Bancárias
-              </h3>
-              <p className="text-xs text-[#64756a] mt-0.5">
-                Cadastre suas contas correntes, carteiras de dinheiro, poupanças e cartões.
-              </p>
+              <h2>Saldo das contas</h2>
+              <strong className={total < 0 ? "metric-value negative" : "metric-value positive"}>{formatCurrency(total)}</strong>
+              <p>Saldos das contas cadastradas até hoje</p>
             </div>
-
-            {accounts.length > 0 && (
-              <Button size="sm" leftIcon={<Plus size={16} />} onClick={openCreateAccount}>Nova conta</Button>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ede7dc] mt-4 pt-4 text-xs text-[#64756a]">
-            {accounts.length > 0 && (
-              <dl>
-                <dt>Saldo das contas</dt>
-                <dd className={`mt-1 font-bold text-xl tabular-nums ${total < 0 ? "text-[#b33a3a]" : "text-[#236344]"}`}>
-                  {formatCurrency(total)}
-                </dd>
-                <dd>Soma dos saldos das contas cadastradas até hoje.</dd>
-              </dl>
-            )}
-            <Link to="/transactions?account_id=none" className="font-semibold text-[#236344] hover:underline">
-              Ver lançamentos sem conta
-            </Link>
-          </div>
+            <Button size="sm" leftIcon={<Plus size={16} />} onClick={openCreateAccount}>Nova conta</Button>
+          </header>
+          {accounts.length === 0 && <div className="list-empty">
+            <Landmark size={30} />
+            <strong>Nenhuma conta cadastrada</strong>
+            <p>Adicione a primeira conta para acompanhar saldos e transferências.</p>
+          </div>}
+          {accounts.map(acc => {
+            const { icon: Icon, label } = ACCOUNT_TYPE_LABELS[acc.type] || ACCOUNT_TYPE_LABELS.checking;
+            return (
+              <div className="finance-row account-row" key={acc.id}>
+                <Link to={"/transactions?account_id=" + acc.id} className="finance-identity" title="Ver lançamentos do mês">
+                  <span className="finance-icon" data-kind={acc.type}><Icon size={19} /></span>
+                  <div><h3>{acc.name}</h3><p>{label}</p></div>
+                </Link>
+                {acc.type === "credit_card" && (
+                  <div className="account-cycle">
+                    {acc.credit_limit != null && <span>Limite {formatCurrency(Number(acc.credit_limit))}</span>}
+                    <p>Fecha dia {acc.closing_day || "–"} · Vence dia {acc.due_day || "–"}</p>
+                  </div>
+                )}
+                <div className="account-money">
+                  <strong className={Number(acc.current_balance) < 0 ? "negative" : "positive"}>{formatCurrency(acc.current_balance)}</strong>
+                  <p>Inicial {formatCurrency(Number(acc.initial_balance) || 0)}</p>
+                </div>
+                <RowActions name={acc.name} edit={() => openEditAccount(acc)} remove={() => onDelete(acc.id, acc.name)} />
+              </div>
+            );
+          })}
+          <footer className="section-foot">
+            <span>{accounts.length} {accounts.length === 1 ? "conta" : "contas"}</span>
+            <Link to="/transactions?account_id=none">Ver lançamentos sem conta →</Link>
+          </footer>
         </Card>
-
-        {accounts.length === 0 ? (
-          <Card padding="lg" className="text-center py-12">
-            <div className="w-12 h-12 rounded-2xl bg-[#eef7f2] text-[#236344] flex items-center justify-center mx-auto mb-3 border border-[#c2ded0]">
-              <Landmark className="w-6 h-6" />
-            </div>
-            <h4 className="text-base font-bold text-[#1b2920]">
-              Nenhuma conta financeira cadastrada
-            </h4>
-            <p className="text-xs text-[#64756a] max-w-sm mx-auto mt-1 mb-4">
-              Cadastre uma conta para acompanhar o saldo dela. Os lançamentos sem conta continuam no saldo do mês.
-            </p>
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={openCreateAccount}
-            >
-              Cadastrar Conta
-            </Button>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {accounts.map((acc) => {
-              const config = ACCOUNT_TYPE_LABELS[acc.type] || ACCOUNT_TYPE_LABELS.checking;
-              const IconComponent = config.icon;
-
-              return (
-                <Card
-                  key={acc.id}
-                  padding="md"
-                  className="space-y-3 hover:border-[#236344]/40 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-[#eef7f2] text-[#236344] border border-[#c2ded0]">
-                        <IconComponent className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-[#1b2920] tracking-tight">
-                          {acc.name}
-                        </h4>
-                        <span className="text-[11px] text-[#64756a]">
-                          {config.label}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditAccount(acc)}
-                        className="p-1.5 rounded-lg text-[#64756a] hover:text-[#236344] hover:bg-[#eef7f2] transition-colors"
-                        title="Editar Conta"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onDelete(acc.id, acc.name)
-                        }
-                        className="p-1.5 rounded-lg text-[#64756a] hover:text-[#b33a3a] hover:bg-[#fdf4f4] transition-colors"
-                        title="Excluir Conta"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 border-t border-[#ede7dc] pt-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#64756a]">Saldo atual</span>
-                      <strong className={acc.current_balance < 0 ? "text-base text-[#b33a3a]" : "text-base text-[#236344]"}>
-                        {formatCurrency(acc.current_balance)}
-                      </strong>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#64756a]">Saldo inicial</span>
-                      <span className="font-bold text-[#1b2920] tabular-nums">
-                        {formatCurrency(Number(acc.initial_balance) || 0)}
-                      </span>
-                    </div>
-
-                    {acc.type === "credit_card" && (
-                      <>
-                        {acc.credit_limit !== null && acc.credit_limit !== undefined && (
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-[#64756a]">Limite:</span>
-                            <span className="font-semibold text-[#4a5850] tabular-nums">
-                              {formatCurrency(Number(acc.credit_limit))}
-                            </span>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between text-[11px] text-[#8a9990] pt-1">
-                          <span>
-                            Fechamento: Dia {acc.closing_day || "-"}
-                          </span>
-                          <span>
-                            Vencimento: Dia {acc.due_day || "-"}
-                          </span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <Link className="block text-xs font-bold text-[#236344] hover:underline" to={"/transactions?account_id=" + acc.id}>
-                    Ver lançamentos do mês
-                  </Link>
-                </Card>
-              );
-            })}
-          </div>
-        )}
         {accounts.length > 0 && <Transfers accounts={accounts} />}
       </div>
       {isAccountModalOpen && (
@@ -303,7 +202,7 @@ export function AccountsTab({ onDelete }: { onDelete: (id: number, name: string)
                   maxLength={80}
                   value={accName}
                   onChange={(e) => setAccName(e.target.value)}
-                  placeholder="Ex: Nubank, Itaú Corrente, Carteira Física..."
+                  placeholder="Nome da sua conta"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#ded7cb] bg-[#fbf9f4] text-sm text-[#1b2920] focus:outline-none focus:border-[#236344] focus:ring-1 focus:ring-[#236344]"
                 />
               </div>
