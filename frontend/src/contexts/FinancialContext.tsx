@@ -6,7 +6,7 @@ import {
 } from "react";
 import { FinancialContext } from "../hooks/useFinancial";
 import { financeToday } from "../utils/formatters";
-import { cycleDates, periodForDate, shortDate } from "../utils/financialCycle";
+import { cycleDates, LAST_WEEKDAY, periodForDate, shortDate } from "../utils/financialCycle";
 import { useAuth } from "./AuthContext";
 import type { Transaction, TransactionType } from "../types/models";
 import { MONTH_NAMES } from "../constants/designSystem";
@@ -87,10 +87,13 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
     return `${monthName} de ${selectedYear}`;
   }, [selectedMonth, selectedYear]);
 
+  const cycleRange = cycleDay === 1 ? "" : shortDate(dates[0]) + " a " + shortDate(dates[dates.length - 1]);
   const value = useMemo(
     () => ({
       cycleDay,
-      cycleRange: cycleDay === 1 ? "" : shortDate(dates[0]) + " a " + shortDate(dates[dates.length - 1]),
+      cycleRange,
+      budgetLabel: cycleDay === LAST_WEEKDAY ? "Receitas de " + cycleRange + " · Despesas do mês"
+        : cycleRange ? "Ciclo de " + cycleRange : "",
       dates,
       selectedMonth,
       selectedYear,
@@ -110,6 +113,7 @@ export function FinancialProvider({ children }: { children: ReactNode }) {
     }),
     [
       cycleDay,
+      cycleRange,
       dates,
       selectedMonth,
       selectedYear,

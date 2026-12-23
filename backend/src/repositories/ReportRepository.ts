@@ -1,3 +1,4 @@
+import { budgetDate } from './budgetPeriod';
 import db from '../config/db';
 import type { ReportFilters } from '../controllers/advancedReportController';
 
@@ -15,7 +16,8 @@ export async function readAdvancedReport(userId: number, filters: ReportFilters)
        FROM accounts WHERE user_id = $1 AND ($6::bigint IS NULL OR id = $6)
        HAVING $6::bigint IS NULL OR $6 = 0 OR COUNT(*) > 0
      ), entries AS (
-       SELECT t.id, t.date, t.description, t.type::text AS type, t.amount, t.category, t.allocation,
+       SELECT t.id, t.date, ${filters.basis === 'budget' ? budgetDate : 't.date'} AS flow_date,
+              t.description, t.type::text AS type, t.amount, t.category, t.allocation,
               a.id::text AS account_id, a.name AS account, NULLIF(t.card, '') AS card,
               (t.type = 'income' OR t.is_paid IS TRUE) AND t.date <= s.today AS realized
        FROM transactions t CROSS JOIN settings s
@@ -32,12 +34,12 @@ export async function readAdvancedReport(userId: number, filters: ReportFilters)
        WHERE user_id = $1 AND $6::bigint IN (source_account_id, destination_account_id)
          AND date <= least(s.today, greatest($3::date, $5::date))
      ), visible AS (
-       SELECT p.period, e.* FROM periods p JOIN entries e ON e.date BETWEEN p.first_day AND p.last_day
+       SELECT p.period, e.* FROM periods p JOIN entries e ON e.flow_date BETWEEN p.first_day AND p.last_day
        WHERE ($7::text IS NULL OR COALESCE(e.card, '') = $7) AND ($8::boolean OR e.realized)
      ), grouped AS (
-       SELECT period, date, type, part.category, account_id, account, card, SUM(part.amount) AS amount
+       SELECT period, flow_date AS date, type, part.category, account_id, account, card, SUM(part.amount) AS amount
        FROM visible v CROSS JOIN LATERAL jsonb_to_recordset(COALESCE(v.allocation,jsonb_build_array(jsonb_build_object('category',v.category,'amount',v.amount)))) part(category text,amount numeric)
-       GROUP BY period, date, type, part.category, account_id, account, card
+       GROUP BY period, flow_date, type, part.category, account_id, account, card
      ), largest AS (
        SELECT date, description, category, account, card, amount, realized FROM visible
        WHERE type = 'expense' AND period = 'primary'

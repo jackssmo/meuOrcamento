@@ -7,6 +7,7 @@ import { useAccounts, useAdvancedReport } from "../hooks/useFinancialQueries";
 import { Button } from "../components/ui/Button";
 import { FinancialRequestStatus } from "../components/ui/FinancialRequestStatus";
 import { ReportResults } from "../components/reports/ReportResults";
+import { LAST_WEEKDAY } from "../utils/financialCycle";
 import { buildReport, comparisonRange, presetRange, type Mode, type ReportParams } from "../utils/advancedReport";
 import "../components/reports/reports.css";
 
@@ -33,14 +34,17 @@ export default function Reports() {
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
   const accounts = useAccounts();
-  const query = useAdvancedReport(applied.params);
+  const paydayBudget = cycleDay === LAST_WEEKDAY && applied.mode !== "custom";
+  const query = useAdvancedReport(paydayBudget ? { ...applied.params, basis: "budget" } : applied.params);
   const report = useMemo(() => query.data && buildReport(query.data, applied.params, applied.mode, cycleDay),
     [query.data, applied, cycleDay]);
   const current = applied.params;
   const accountName = current.account === "none" ? "Sem conta" : current.account
     ? accounts.data?.find(a => String(a.id) === current.account)?.name ?? "Conta selecionada" : "Todas as contas";
   const filters = [accountName, current.card === undefined ? "Todos os cartões" : current.card || "Sem cartão",
-    current.scope === "all" ? "Todos os lançamentos" : "Somente realizados"].join(" · ");
+    current.scope === "all" ? "Todos os lançamentos" : "Somente realizados",
+    paydayBudget && "Receitas do fim do mês entram no orçamento seguinte a partir do último dia útil",
+  ].filter(Boolean).join(" · ");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,13 +73,17 @@ export default function Reports() {
       <Link to="/dashboard" className="inline-flex items-center text-sm font-semibold text-[#236344] md:hidden">
         <ChevronLeft size={16} /> Visão geral
       </Link>
-      <details className="report-panel"><summary>Comparações salvas neste dispositivo ({saved.length})</summary>
+      {saved.length > 0 && <details className="report-panel"><summary>Comparações salvas neste dispositivo ({saved.length})</summary>
       {saved.map(s=><div key={s.name} className="flex gap-4 py-2"><button onClick={()=>{
-        setMode(s.options.mode);apply(s.options);setDirty(false);setError("");
+        const { mode, params } = s.options;
+        setMode(mode);
+        apply({ mode, params: mode === "custom" ? params : { ...params, ...ranges(s.fields.first, s.fields.second, cycleDay) } });
+        setDirty(false);
+        setError("");
         requestAnimationFrame(()=>{const f=document.querySelector<HTMLFormElement>("#comparison");if(f)for(const [key,value] of Object.entries(s.fields)){
           const input=f.elements.namedItem(key);if(input instanceof HTMLInputElement||input instanceof HTMLSelectElement)input.value=value;
         }});
-      }}>{s.name} · Abrir</button><button onClick={()=>persist(saved.filter(v=>v.name!==s.name))}>Excluir</button></div>)}</details>
+      }}>{s.name} · Abrir</button><button onClick={()=>persist(saved.filter(v=>v.name!==s.name))}>Excluir</button></div>)}</details>}
       <form id="comparison" className="report-panel space-y-4" onSubmit={submit} onChange={() => { setDirty(true); setError(""); }}>
         <div className="report-header">
           <h2 className="inline-flex items-center gap-2"><SlidersHorizontal size={17} /> Comparar períodos</h2>

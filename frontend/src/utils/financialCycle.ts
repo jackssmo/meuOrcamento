@@ -56,6 +56,19 @@ export function periodForDate(iso: string, day: number) {
   return month === 12 ? { month: 1, year: year + 1 } : { month: month + 1, year };
 }
 
+// On payday the new income cycle starts, but spending still belongs to
+// the calendar month. Other fixed cutoffs apply to both kinds of entry.
+export function expenseCycleDay(day: number) {
+  return day === LAST_WEEKDAY ? 1 : day;
+}
+
+export function budgetChartDates(month: number, year: number, day: number) {
+  const dates = cycleDates(month, year, day);
+  if (day !== LAST_WEEKDAY) return dates;
+  const spending = cycleDates(month, year, 1);
+  return [...dates.filter(date => date < spending[0]), ...spending];
+}
+
 // The selected month is the due month. The closing day is inclusive.
 export function billDates(card: BillingDays, month: number, year: number) {
   const { closing_day: close, due_day: due } = card;

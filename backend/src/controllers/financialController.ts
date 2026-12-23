@@ -1,3 +1,4 @@
+import { budgetDate, budgetSpan, inBudgetPeriod } from '../repositories/budgetPeriod';
 import { Response } from 'express';
 import { readAccounts, removeAccount } from '../repositories/AccountRepository';
 import { createGoal, updateGoal, moveGoalFunds, readGoalHistory, type MovementKind } from '../repositories/GoalRepository';
@@ -79,6 +80,27 @@ export class FinancialController {
 
     if (resource === 'accounts') return res.status(200).json(await readAccounts(userId));
     if (resource === 'cards') return res.status(200).json(await readCards(userId));
+    if (resource === 'categories' && req.query.options === '1') {
+      // Older transactions store a category name without a corresponding settings row.
+      const { rows } = await db.query(
+        `WITH used AS (
+           SELECT lower(trim(category)) AS name,
+             CASE WHEN count(DISTINCT type) > 1 THEN 'both' ELSE min(type::text) END AS type
+           FROM transactions
+           WHERE user_id = $1 AND NOT recurrence_hidden AND trim(category) <> ''
+           GROUP BY lower(trim(category))
+         ), registered AS (
+           SELECT DISTINCT ON (lower(trim(name))) trim(name) AS name, type::text AS type
+           FROM categories WHERE user_id = $1 ORDER BY lower(trim(name)), id DESC
+         )
+         SELECT name, type, false AS historical FROM registered
+         UNION ALL
+         SELECT name, type, true AS historical FROM used u
+         WHERE NOT EXISTS (SELECT 1 FROM registered c WHERE lower(c.name) = u.name)
+         ORDER BY name`, [userId],
+      );
+      return res.status(200).json(rows);
+    }
 
     const { table } = resourceConfig[resource];
     const { rows } = await db.query<QueryResultRow>(
@@ -235,11 +257,11 @@ export class FinancialController {
     if (req.query.month === undefined) {
       const { rows: monthlyRows } = await db.query<QueryResultRow>(
         `WITH periods AS MATERIALIZED (
-           SELECT month, budget_period($1::integer, month, $2) AS span FROM generate_series(1, 12) AS month
+           SELECT month, ${budgetSpan('month', '$2')} AS span FROM generate_series(1, 12) AS month
          )
          SELECT month, SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS income,
           SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS expense
-         FROM periods JOIN transactions ON NOT recurrence_hidden AND date >= lower(span) AND date < upper(span)
+         FROM periods JOIN transactions t ON NOT recurrence_hidden AND (${budgetDate}) <@ span
          WHERE user_id = $1 GROUP BY month ORDER BY month`,
         [userId, year],
       );
@@ -251,14 +273,14 @@ export class FinancialController {
     const { rows: categoryRows } = await db.query<QueryResultRow>(
       `SELECT part.category, type, SUM(part.amount) AS total
        FROM transactions t CROSS JOIN LATERAL jsonb_to_recordset(COALESCE(t.allocation,jsonb_build_array(jsonb_build_object('category',t.category,'amount',t.amount)))) part(category text,amount numeric)
-       WHERE NOT recurrence_hidden AND user_id = $1 AND date <@ (SELECT budget_period($1::integer, $2, $3))
+       WHERE NOT recurrence_hidden AND user_id = $1 AND ${inBudgetPeriod}
        GROUP BY part.category, type ORDER BY total DESC`,
       [userId, month, year],
     );
     const { rows: dailyRows } = await db.query<QueryResultRow>(
       `SELECT to_char(date, 'YYYY-MM-DD') AS date, type, SUM(amount) AS total
-       FROM transactions
-       WHERE NOT recurrence_hidden AND user_id = $1 AND date <@ (SELECT budget_period($1::integer, $2, $3))
+       FROM transactions t
+       WHERE NOT recurrence_hidden AND user_id = $1 AND ${inBudgetPeriod}
        GROUP BY date, type ORDER BY date`,
       [userId, month, year],
     );

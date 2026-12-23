@@ -1,3 +1,4 @@
+import { budgetSpan } from './budgetPeriod';
 import type { PoolClient } from 'pg';
 import db from '../config/db';
 import { toCents } from '../utils/money';
@@ -25,7 +26,7 @@ export async function readBudget(userId: number, { month, year }: Month, connect
      ), months AS (
        SELECT period FROM plans UNION SELECT generate_series($2::int-3, $2::int)
      ), periods AS MATERIALIZED (
-       SELECT period, budget_period($1::integer, period % 12 + 1, period / 12) AS span FROM months
+       SELECT period, ${budgetSpan('period % 12 + 1', 'period / 12')} AS span FROM months
      ), expenses AS (
        SELECT p.period, lower(trim(part.category)) AS category, sum(part.amount) AS spent
        FROM periods p JOIN transactions t ON t.date >= lower(p.span) AND t.date < upper(p.span)

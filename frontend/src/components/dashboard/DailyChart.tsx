@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatCurrency, toCents } from "../../utils/formatters";
-import { cycleDates, shortDate } from "../../utils/financialCycle";
+import { budgetChartDates, shortDate } from "../../utils/financialCycle";
 import { useFinancial } from "../../hooks/useFinancial";
 
 import type { DailyRow } from "../../types/models";
@@ -29,12 +29,13 @@ export function DailyChart({ rows, previous, month, year }: {
   year: number;
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const { cycleDay, dates } = useFinancial();
+  const { cycleDay } = useFinancial();
+  const dates = budgetChartDates(month, year, cycleDay);
   if (!rows.length) return <p className="desk-empty">Nenhuma movimentação neste mês.</p>;
 
   const days = dates.length;
   const values = cumulative(rows, dates);
-  const compare = previous.length ? cumulative(previous, cycleDates(month - 1, year, cycleDay).slice(0, days)) : [];
+  const compare = previous.length ? cumulative(previous, budgetChartDates(month - 1, year, cycleDay).slice(0, days)) : [];
   const min = Math.min(0, ...values, ...compare);
   const max = Math.max(0, ...values, ...compare) || (min === 0 ? 1 : 0);
   const top = max + (max - min) * 0.06;

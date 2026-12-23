@@ -8,6 +8,7 @@ interface FinancialContextValue {
   periodLabel: string;
   cycleDay: number;
   cycleRange: string;
+  budgetLabel: string;
   dates: string[];
   nextMonth: () => void;
   prevMonth: () => void;

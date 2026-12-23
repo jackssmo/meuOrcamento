@@ -1,3 +1,4 @@
+import { inBudgetPeriod } from './budgetPeriod';
 import { registerSchedule, type Schedule } from './RecurrenceRepository';
 import db from '../config/db';
 import { Transaction } from '../models/Transaction';
@@ -90,8 +91,7 @@ export class TransactionRepository {
     const values: (number | string)[] = [userId];
     if (options.month !== undefined && options.year !== undefined) {
       values.push(options.month, options.year);
-      // Legacy user_id columns infer bigint, but migration 009 takes an integer.
-      filters.push(`date <@ (SELECT budget_period($1::integer, $${values.length - 1}, $${values.length}))`);
+      filters.push(inBudgetPeriod);
     }
     if (options.search) {
       const search = `%${options.search}%`;
@@ -101,14 +101,14 @@ export class TransactionRepository {
     }
     if (options.category) {
       values.push(options.category);
-      filters.push(`category = $${values.length}`);
+      filters.push(`lower(trim(category)) = lower(trim($${values.length}::text))`);
     }
     if (options.card) {
       values.push(options.card);
       filters.push(`card = $${values.length}`);
     }
     if (options.account_id === null) {
-      filters.push('NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = transactions.account_id AND a.user_id = $1)');
+      filters.push('NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.user_id = $1)');
     } else if (options.account_id !== undefined) {
       values.push(options.account_id);
       filters.push(`account_id = $${values.length}`);
@@ -137,13 +137,13 @@ export class TransactionRepository {
           : 'date DESC, id DESC';
     const paginationValues = [...values, options.pageSize, offset];
     const { rows } = await db.query<QueryResultRow>(
-      `SELECT transactions.*, (SELECT a.name FROM accounts a
-          WHERE a.id = transactions.account_id AND a.user_id = transactions.user_id) AS account_name
-       FROM transactions WHERE ${where} ORDER BY ${orderBy} LIMIT $${paginationValues.length - 1} OFFSET $${paginationValues.length}`,
+      `SELECT t.*, (SELECT a.name FROM accounts a
+          WHERE a.id = t.account_id AND a.user_id = t.user_id) AS account_name
+       FROM transactions t WHERE ${where} ORDER BY ${orderBy} LIMIT $${paginationValues.length - 1} OFFSET $${paginationValues.length}`,
       paginationValues,
     );
     const { rows: countRows } = await db.query<QueryResultRow>(
-      `SELECT COUNT(*) AS total FROM transactions WHERE ${where}`, values,
+      `SELECT COUNT(*) AS total FROM transactions t WHERE ${where}`, values,
     );
     const transactions = rows.map((row) => ({
       ...row,
@@ -300,13 +300,13 @@ export class TransactionRepository {
     const { rows } = await db.query<QueryResultRow>(
       `WITH entries AS (
          SELECT type, amount, is_paid, EXISTS (
-             SELECT 1 FROM accounts a WHERE a.user_id = $1 AND a.id = transactions.account_id
+             SELECT 1 FROM accounts a WHERE a.user_id = $1 AND a.id = t.account_id
            ) AS assigned,
-           ($2::int IS NULL OR date <@ (SELECT budget_period($1::integer, $2, $3))) AS in_period,
+           ($2::int IS NULL OR ${inBudgetPeriod}) AS in_period,
            CASE WHEN type = 'income' THEN amount ELSE -amount END AS net,
            date <= (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
              AND (type = 'income' OR is_paid IS TRUE) AS realized
-         FROM transactions WHERE user_id = $1 AND NOT recurrence_hidden
+         FROM transactions t WHERE user_id = $1 AND NOT recurrence_hidden
        )
        SELECT
          SUM(amount) FILTER (WHERE in_period AND type = 'income') AS income,

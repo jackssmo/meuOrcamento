@@ -9,6 +9,7 @@ const filters = z.object({
   start: day, end: day, compareStart: day, compareEnd: day,
   account: z.union([z.literal('none'), z.string().regex(/^[1-9]\d*$/).refine(v => Number.isSafeInteger(Number(v)))]).optional(),
   card: z.string().max(120).optional(),
+  basis: z.enum(['budget', 'date']).optional(),
   scope: z.enum(['realized', 'all']).default('realized'),
 }).refine(q => q.start <= q.end && q.compareStart <= q.compareEnd);
 

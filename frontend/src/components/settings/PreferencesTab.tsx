@@ -57,7 +57,7 @@ export function PreferencesTab() {
           </select>
           {day === LAST_WEEKDAY && (
             <p className="mt-2 text-xs text-[#64756a]">
-              O orçamento seguinte começa no último dia de segunda a sexta do mês. A regra ignora feriados.
+              As receitas e transferências a partir do último dia de segunda a sexta entram no ciclo seguinte. Feriados não alteram essa data. As despesas e parcelas ficam no mês do lançamento, mesmo quando já estão pagas.
             </p>
           )}
           {day > 26 && (
@@ -68,7 +68,7 @@ export function PreferencesTab() {
           )}
         </div>
         <div aria-live="polite" className="rounded-xl bg-[#eef7f2] p-4 text-[#205137] space-y-2">
-          <h3 className="font-semibold">Ciclo atual e próximo ciclo</h3>
+          <h3 className="font-semibold">{day === LAST_WEEKDAY ? "Ciclos das receitas e transferências" : "Ciclo atual e próximo ciclo"}</h3>
           {[month, month + 1].map(m => {
             const dates = cycleDates(m, year, day);
             return (

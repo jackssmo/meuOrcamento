@@ -1,4 +1,4 @@
-import { cycleDates, periodForDate, shortDate } from "./financialCycle.ts";
+import { cycleDates, expenseCycleDay, periodForDate, shortDate } from "./financialCycle.ts";
 import { formatCurrency, formatDate, toCents } from "./formatters.ts";
 import { MONTH_SHORT_NAMES } from "../constants/designSystem.ts";
 
@@ -7,6 +7,7 @@ export type Period = "primary" | "comparison";
 export type Range = { start: string; end: string };
 export type ReportParams = Range & {
   compareStart: string; compareEnd: string;
+  basis?: "date" | "budget";
   scope: "realized" | "all"; account?: string; card?: string;
 };
 export type ReportData = {
@@ -22,8 +23,9 @@ export type ReportData = {
 
 export function presetRange(value: string, cycleDay: number): Range {
   const [year, month] = value.split("-").map(Number);
-  const first = cycleDates(month || 1, year, cycleDay);
-  const last = month ? first : cycleDates(12, year, cycleDay);
+  const day = expenseCycleDay(cycleDay);
+  const first = cycleDates(month || 1, year, day);
+  const last = month ? first : cycleDates(12, year, day);
   return { start: first[0], end: last[last.length - 1] };
 }
 
@@ -77,7 +79,7 @@ export function buildReport(data: ReportData, params: ReportParams, mode: Mode, 
     return row[period];
   }
   function series(period: Period, range: Range) {
-    const points = buckets(range, mode, cycleDay);
+    const points = buckets(range, mode, expenseCycleDay(cycleDay));
     const total = totals();
     let index = 0;
     // Both series arrive in date order, even when the periods overlap.
