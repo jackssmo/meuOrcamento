@@ -73,7 +73,7 @@ export function DeleteTransactionModal({
           </div>
           {transaction.card && (
             <p className="text-[11px] text-[#236344] font-medium pt-0.5">
-              💳 Cartão: {transaction.card === "mercado_pago" ? "Mercado Pago" : transaction.card}
+              💳 Cartão: {transaction.card}
             </p>
           )}
         </div>

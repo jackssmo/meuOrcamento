@@ -4,15 +4,16 @@ import { useState, type FormEvent, type ChangeEvent } from "react";
 import { X, Check, ArrowDownLeft, ArrowUpRight, CreditCard } from "lucide-react";
 import toast from "react-hot-toast";
 import { isAxiosError } from "axios";
-import { useRecurrences, useAccounts, useCards, useCategories } from "../../hooks/useFinancialQueries";
-import { useSaveTransaction } from "../../hooks/useFinancialMutations";
+import { useRecurrences, useAccounts, useCards, useCategoryOptions } from "../../hooks/useFinancialQueries";
+import { useSaveResource, useSaveTransaction } from "../../hooks/useFinancialMutations";
 import { FinancialRequestStatus } from "../ui/FinancialRequestStatus";
 import { useFinancial } from "../../hooks/useFinancial";
 import { formatDate, financeToday, toCents, formatCurrency, formatCurrencyInput, splitAmountInCents } from "../../utils/formatters";
 import { frequencies, similarCharge } from "../../utils/recurrences";
 import type { Frequency, TransactionType } from "../../types/models";
-import { DEFAULT_CATEGORY_LABELS, MONTH_NAMES } from "../../constants/designSystem";
-import { billForPurchase, periodForDate, recurringDate } from "../../utils/financialCycle";
+import { displayName } from "../../utils/transactionDisplay";
+import { MONTH_NAMES } from "../../constants/designSystem";
+import { billForPurchase, expenseCycleDay, periodForDate, recurringDate } from "../../utils/financialCycle";
 
 function capitalizeWords(value: string): string {
   return value.replace(/(^|\s)(\S)/gu, (_, separator: string, character: string) =>
@@ -33,7 +34,7 @@ function TransactionForm() {
   const [amount, setAmount] = useState(() => editingTransaction
     ? formatCurrencyInput(String(toCents(editingTransaction.amount))) : "");
   const [date, setDate] = useState(() => editingTransaction?.date.slice(0, 10) ?? defaultDate ?? financeToday().iso);
-  const budget = cycleDay !== 1 && date ? periodForDate(date, cycleDay) : null;
+  const budget = cycleDay !== 1 && date ? periodForDate(date, type === "expense" ? expenseCycleDay(cycleDay) : cycleDay) : null;
   const [manualCategory, setCategory] = useState(editingTransaction?.category ?? "");
   const [card, setCard] = useState(editingTransaction?.card ?? "");
   const suggestion = useSuggestion(description, type, !editingTransaction && !manualCategory, Number(amount.replace(/\D/g,""))/100,card);
@@ -54,14 +55,38 @@ function TransactionForm() {
   const preferred=localStorage.getItem("default-account-"+user?.id+"-"+type);
   const accountId=accountOverride??String(accounts.data?.find(a=>String(a.id)===preferred)?.id??"");
   const cards = useCards();
-  const categories = useCategories();
+  const categories = useCategoryOptions();
+  const createCategory = useSaveResource("categories");
+  const [newCategory, setNewCategory] = useState<string | null>(null);
   const cardsList = cards.data ?? [];
   const selectedCard = cardsList.find(item => item.name === card);
   const billingDay = date === editingTransaction?.date.slice(0, 10) ? editingTransaction.billing_day : null;
   const billDue = selectedCard && billForPurchase(selectedCard, date, billingDay);
-  const customCategories = categories.data ?? [];
+  const options = (categories.data ?? []).filter(c => c.type === type || c.type === "both");
+  async function addCategory() {
+    const name = newCategory?.trim();
+    if (!name || name.length < 2 || createCategory.isPending) return;
+    const key = name.toLowerCase();
+    const existing = categories.data?.find(c => c.name.toLowerCase() === key);
+    if (existing && !existing.historical) {
+      if (existing.type !== type && existing.type !== "both") {
+        toast.error("Esse nome já existe para outro tipo. Altere o tipo em Ajustes → Categorias.");
+        return;
+      }
+    } else {
+      try {
+        await createCategory.mutateAsync({ data: { name, type, color: null } });
+        toast.success("Categoria cadastrada.");
+      } catch (error) {
+        toast.error((isAxiosError(error) && error.response?.data?.error) || "Erro ao cadastrar categoria.");
+        return;
+      }
+    }
+    setCategory(key);
+    setNewCategory(null);
+  }
   const save = useSaveTransaction();
-  const isSubmitting = save.isPending;
+  const isSubmitting = save.isPending || createCategory.isPending;
 
   const editingRecurring = Boolean(editingTransaction?.is_fixed);
   const editingInstallment = !editingRecurring && editingTransaction?.type === "expense"
@@ -140,6 +165,10 @@ function TransactionForm() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (newCategory !== null) {
+      void addCategory();
+      return;
+    }
 
     if ((editingInstallment || editingRecurring) && editingTransaction?.installment_group_id?.trim()) {
       setShowEditScopeModal(true);
@@ -183,12 +212,13 @@ function TransactionForm() {
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                disabled={editingInstallment || (editingRecurring && type === "expense")}
+                disabled={createCategory.isPending || editingInstallment || (editingRecurring && type === "expense")}
                 title={editingInstallment ? "Parcelas de despesa não podem ser convertidas em receita." : undefined}
                 onClick={() => {
                   if (type === "income") return;
                   setType("income");
-                  if (!editingTransaction) setCategory("");
+                  setCategory("");
+                  setNewCategory(null);
                   setCard("");
                   setIsPaid(true);
                 }}
@@ -203,11 +233,12 @@ function TransactionForm() {
               </button>
               <button
                 type="button"
-                disabled={editingRecurring && type === "income"}
+                disabled={createCategory.isPending || (editingRecurring && type === "income")}
                 onClick={() => {
                   if (type === "expense") return;
                   setType("expense");
-                  if (!editingTransaction) setCategory("");
+                  setCategory("");
+                  setNewCategory(null);
                   setIsPaid(false);
                 }}
                 className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer border ${
@@ -288,44 +319,39 @@ function TransactionForm() {
 
           {/* Categoria */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#64756a] mb-1.5">
-              Categoria
-            </label>
-            <select
-              required
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="bespoke-input text-sm bg-white"
-            >
-              <option value="" disabled>Selecione uma categoria...</option>
-              {category && !Object.hasOwn(DEFAULT_CATEGORY_LABELS, category) &&
-                !customCategories.some(c => c.name.toLowerCase() === category) && <option value={category}>{category}</option>}
-              <option value="alimentacao">Alimentação</option>
-              <option value="moradia">Moradia</option>
-              <option value="transporte">Transporte</option>
-              <option value="salario">Salário</option>
-              <option value="lazer">Lazer</option>
-              <option value="saude">Saúde</option>
-              <option value="educacao">Educação</option>
-              <option value="assinaturas">Assinaturas</option>
-              <option value="compras">Compras</option>
-              <option value="viagens">Viagens</option>
-              <option value="impostos">Impostos e taxas</option>
-              <option value="investimentos">Investimentos</option>
-              <option value="dividas">Dívidas</option>
-              <option value="outros">Outros</option>
-              {customCategories
-                .filter(
-                  (c) =>
-                    !["alimentacao", "moradia", "transporte", "salario", "lazer", "saude", "educacao", "assinaturas", "compras", "viagens", "impostos", "investimentos", "dividas", "outros"].includes(c.name.toLowerCase())
-                )
-                .map((c) => (
-                  <option key={c.id} value={c.name.toLowerCase()}>
-                    {c.name}
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="transaction-category" className="text-xs font-bold uppercase tracking-wider text-[#64756a]">
+                Categoria
+              </label>
+              <button type="button" className="text-xs font-bold text-[#236344]" disabled={isSubmitting || !categories.data}
+                onClick={() => setNewCategory(newCategory === null ? "" : null)}>
+                {newCategory === null ? "+ Nova categoria" : "Cancelar"}
+              </button>
+            </div>
+            {newCategory !== null ? (
+              <div className="flex gap-2">
+                <input id="transaction-category" className="bespoke-input min-w-0 flex-1 text-sm" autoFocus
+                  placeholder={type === "expense" ? "Categoria de despesa" : "Categoria de receita"}
+                  maxLength={80} minLength={2} required value={newCategory} disabled={isSubmitting}
+                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void addCategory(); } }}
+                  onChange={e => setNewCategory(e.target.value)} />
+                <button type="button" className="btn-primary rounded-xl px-3 text-sm disabled:opacity-50"
+                  onClick={addCategory} disabled={isSubmitting || newCategory.trim().length < 2}>Cadastrar</button>
+              </div>
+            ) : (
+              <select id="transaction-category" required value={category} onChange={e => setCategory(e.target.value)}
+                className="bespoke-input text-sm bg-white">
+                <option value="" disabled>{categories.data && !options.length ? "Cadastre uma categoria acima" : "Selecione uma categoria"}</option>
+                {category && !options.some(c => c.name.toLowerCase() === category) &&
+                  <option value={category}>{displayName(category)}</option>}
+                {options.map(c => (
+                  <option key={c.name} value={c.name.toLowerCase()}>
+                    {c.historical ? displayName(c.name) : c.name}
                   </option>
                 ))}
-            </select>
-            {suggestion && <p className="mt-1 text-xs text-[#236344]">Categoria sugerida · {sources[suggestion.source]}. Você pode trocar.</p>}
+              </select>
+            )}
+            {newCategory === null && suggestion && <p className="mt-1 text-xs text-[#236344]">Categoria sugerida · {sources[suggestion.source]}. Você pode trocar.</p>}
           </div>
 
           <div>
@@ -364,6 +390,9 @@ function TransactionForm() {
                   </option>
                 ))}
               </select>
+              {cards.data && !cardsList.length && (
+                <p className="mt-1 text-xs text-[#64756a]">Você pode cadastrar seus cartões em Cartões → Novo Cartão.</p>
+              )}
               {billDue && (
                 <p className="mt-1 text-xs font-semibold text-[#236344]">
                   {creatingInstallments ? "Primeira parcela" : "Fatura"} com vencimento em {formatDate(billDue)}
@@ -543,7 +572,7 @@ function TransactionForm() {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || newCategory !== null}
               className="btn-primary flex-1 sm:flex-none px-5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {isSubmitting ? (

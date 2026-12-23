@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from "react";
-import { CreditCard, Layers, Pencil, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CreditCard, Layers, Pencil, Trash2 } from "lucide-react";
 import { useFinancial } from "../../hooks/useFinancial";
 import { useTogglePayment } from "../../hooks/useFinancialMutations";
 import { displayName, type GroupMode } from "../../utils/transactionDisplay";
@@ -40,7 +40,7 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
   return (
     <>
       {/* A. Tabela Editorial Desktop */}
-      <div className="hidden md:block overflow-x-auto">
+      <div className="statement-table overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#f7f4ed] text-[#64756a] text-xs font-bold uppercase tracking-wider border-b border-[#e8e1d5]">
@@ -78,7 +78,7 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
                           ) : (
                             <Layers className="w-3.5 h-3.5 text-[#236344]" />
                           )}
-                          <span>{displayName(group)}</span>
+                          <span>{groupMode === "card" ? group : displayName(group)}</span>
                           <span className="text-[#64756a] normal-case font-medium">
                             ({groupItems.length} {groupItems.length === 1 ? "lançamento" : "lançamentos"})
                           </span>
@@ -95,12 +95,17 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
                       >
                         {/* Descrição + Categoria + Cartão */}
                         <td className="p-4 font-semibold text-[#1b2920]">
+                          <div className="flex items-center gap-3">
+                          <span className="finance-icon" data-kind={t.type}>
+                            {isIncome ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+                          </span>
+                          <div className="min-w-0 wrap-anywhere">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span>{t.description}</span>
                             {t.card && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[#f4efe6] text-[#4a554e] border border-[#ded7cb]">
                                 <CreditCard className="w-3 h-3 text-[#236344]" />
-                                <span>{t.card === "mercado_pago" ? "Mercado Pago" : t.card}</span>
+                                <span>{t.card}</span>
                               </span>
                             )}
                             {Boolean(t.is_fixed) && (
@@ -117,6 +122,8 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
                           <span className="block text-xs text-[#64756a] capitalize font-normal mt-0.5">
                             {displayName(t.category)} · {t.account_name ?? "Sem conta"}
                           </span>
+                          </div>
+                          </div>
                         </td>
 
                         {/* Data */}
@@ -191,7 +198,7 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
       </div>
 
       {/* B. Cards Escaneáveis por Toque (Mobile) */}
-      <div className="md:hidden divide-y divide-[#ede7dc]">
+      <div className="statement-cards divide-y divide-[#ede7dc]">
         {transactions.length === 0 ? (
           <div className="p-8 text-center text-[#64756a] space-y-2">
             <p className="font-semibold text-sm text-[#1b2920]">
@@ -211,7 +218,7 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
                   ) : (
                     <Layers className="w-3.5 h-3.5 text-[#236344]" />
                   )}
-                  <span>{displayName(group)}</span>
+                  <span>{groupMode === "card" ? group : displayName(group)}</span>
                   <span className="text-[#64756a] normal-case font-medium">
                     ({groupItems.length} {groupItems.length === 1 ? "lançamento" : "lançamentos"})
                   </span>
@@ -248,7 +255,7 @@ export function TransactionList({ transactions, groupMode, onDelete }: Transacti
                     {t.card && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#f4efe6] text-[#4a554e] border border-[#ded7cb]">
                         <CreditCard className="w-3 h-3 text-[#236344]" />
-                        <span>{t.card === "mercado_pago" ? "Mercado Pago" : t.card}</span>
+                        <span>{t.card}</span>
                       </span>
                     )}
 
