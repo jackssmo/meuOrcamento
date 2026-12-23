@@ -28,23 +28,6 @@ export const MONTH_SHORT_NAMES = [
   "Dez",
 ] as const;
 
-export const DEFAULT_CATEGORY_LABELS: Record<string, string> = {
-  alimentacao: "Alimentação",
-  moradia: "Moradia",
-  transporte: "Transporte",
-  salario: "Salário",
-  lazer: "Lazer",
-  saude: "Saúde",
-  educacao: "Educação",
-  assinaturas: "Assinaturas",
-  compras: "Compras",
-  viagens: "Viagens",
-  impostos: "Impostos e taxas",
-  investimentos: "Investimentos",
-  dividas: "Dívidas",
-  outros: "Outros",
-};
-
 export const SYSTEM_CATEGORY_COLORS = [
   "#236344",
   "#B33A3A",

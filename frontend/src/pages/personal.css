@@ -79,17 +79,9 @@
   background: #d2e7d9;
 }
 .personal nav [aria-pressed="true"],
-.personal .pf-primary,
-.pf-hero {
+.personal .pf-primary {
   background: #174c35;
   color: white;
-}
-.personal .pf-hero p {
-  color: #d4eadd;
-}
-.pf-hero strong {
-  font-size: 1.85rem;
-  letter-spacing: -0.04em;
 }
 .personal summary {
   cursor: pointer;
@@ -154,11 +146,8 @@
   gap: 8px;
 }
 @media (min-width: 1024px) {
-  .pf-title > div {
-    display: none;
-  }
   .pf-title {
-    justify-content: flex-end;
+    display: none;
   }
   .personal nav {
     display: grid;
@@ -168,10 +157,11 @@
     padding: 9px 5px;
     height: 100%;
   }
-}
-@media (min-width: 900px) {
   .pf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-shortcuts {
+    grid-column: 1 / -1;
   }
   .pf-grid > :only-child {
     grid-column: 1/-1;

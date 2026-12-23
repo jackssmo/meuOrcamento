@@ -1,8 +1,6 @@
 import { formatCurrency } from "../../utils/formatters";
-import {
-  DEFAULT_CATEGORY_LABELS,
-  SYSTEM_CATEGORY_COLORS,
-} from "../../constants/designSystem";
+import { displayName } from "../../utils/transactionDisplay";
+import { SYSTEM_CATEGORY_COLORS } from "../../constants/designSystem";
 
 interface CategoryDistributionProps {
   categoryTotals: Record<string, number>;
@@ -102,10 +100,6 @@ export function CategoryDistribution({
       {/* Lista de Categorias Proporcionais */}
       <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
         {donutSegments.map((item) => {
-          const displayName =
-            DEFAULT_CATEGORY_LABELS[item.category.toLowerCase()] ||
-            item.category.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-
           return (
             <div key={item.category} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
@@ -115,7 +109,7 @@ export function CategoryDistribution({
                     style={{ backgroundColor: item.color }}
                   />
                   <span className="font-semibold text-[#1b2920] truncate">
-                    {displayName}
+                    {displayName(item.category)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

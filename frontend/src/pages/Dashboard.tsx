@@ -46,7 +46,7 @@ export function Dashboard() {
     selectedMonth,
     selectedYear,
     periodLabel,
-    cycleRange,
+    budgetLabel,
     openEditTransaction,
   } = useFinancial();
 
@@ -138,10 +138,10 @@ export function Dashboard() {
           </div>
         </div>
         <p className="mt-0.5 text-sm text-[#64756a]">{periodLabel}</p>
-        {cycleRange && <Link className="text-xs font-semibold text-[#236344]" to="/settings?tab=preferences">Ciclo de {cycleRange}</Link>}
+        {budgetLabel && <Link className="text-xs font-semibold text-[#236344]" to="/settings?tab=preferences">{budgetLabel}</Link>}
       </div>
       <MobileSummary summary={summary} />
-      <PersonalPanels device="mobile" balance={summary.currentBalance} panels={{
+      <PersonalPanels device="mobile" panels={{
         Lembretes:<ReminderNotice/>,Evolução:<BalanceChart daily={daily} annual={annual}/>,
         Recentes:recent,Categorias:<Card padding="md">
         <CardHeader

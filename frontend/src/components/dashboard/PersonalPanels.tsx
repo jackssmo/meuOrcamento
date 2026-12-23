@@ -5,23 +5,19 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { usePersonal } from "../../hooks/usePersonal";
-import { computePlan } from "../../utils/personal";
-import { formatCurrency, formatDate } from "../../utils/formatters";
+import { formatCurrency } from "../../utils/formatters";
 import "./personalPanels.css";
 
 export function PersonalPanels({
   panels,
-  balance,
   device,
 }: {
   panels: Record<string, ReactNode>;
-  balance: number;
   device: string;
 }) {
   const { user } = useAuth();
   const key = "personal-panels-" + user?.id + "-" + device;
   const { data } = usePersonal();
-  const plan = data && computePlan(data, balance, false);
   const client = useQueryClient();
   const [privateMode, hide] = useState(false);
   const [busy, wait] = useState(false);
@@ -43,17 +39,6 @@ export function PersonalPanels({
     .filter((t) => favorites.includes(t.id))
     .concat(recent.filter((t) => !favorites.includes(t.id)).slice(0, 6));
   const blocks: Record<string, ReactNode> = {
-    Disponível: plan && (
-      <div className="pp-summary">
-        <span>
-          Até {formatDate(plan.until)} <b>{formatCurrency(plan.free / 100)}</b>
-        </span>
-        <span>
-          Por dia <b>{formatCurrency(plan.daily / 100)}</b>
-        </span>
-        <Link to="/personal?area=futuro">Próximos salários →</Link>
-      </div>
-    ),
     "Repetir compra": !!shortcuts.length && (
       <details className="pp-repeat">
         <summary>Repetir compra ou favoritar</summary>

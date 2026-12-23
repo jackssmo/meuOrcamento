@@ -40,7 +40,6 @@
   user-select: none;
 }
 .pp-actions,
-.pp-summary,
 .pp-actions details div {
   display: flex;
   flex-wrap: wrap;
@@ -76,22 +75,6 @@
 }
 .pp-actions button:disabled {
   opacity: 0.4;
-}
-.pp-summary {
-  background: #e4f2e8;
-  color: #17412e;
-  border: 1px solid #d6e8dc;
-  border-radius: 15px;
-  padding: 17px;
-  justify-content: space-between;
-  font-size: 13px;
-}
-.pp-summary b {
-  display: block;
-  font-size: 1.1rem;
-}
-.pp-summary a {
-  font-weight: 650;
 }
 @media (max-width: 600px) {
   .pp-actions {

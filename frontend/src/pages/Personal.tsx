@@ -1,3 +1,8 @@
+import {
+  LayoutDashboard, Banknote, Landmark, CreditCard, Calendar, ReceiptText, Calculator, TrendingUp,
+  Split as SplitIcon, PiggyBank, PieChart, Database, ListChecks, Wallet, Repeat2,
+} from "lucide-react";
+import { MetricStrip } from "../components/ui/FinanceSection";
 import { useAuth } from "../contexts/AuthContext";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -27,6 +32,11 @@ const tabs = {
   reservas: "Reservas",
   bens: "Patrimônio",
   backup: "Backup",
+};
+const tabIcons = {
+  visao: LayoutDashboard, renda: Banknote, contas: Landmark, cartoes: CreditCard, parcelas: Calendar,
+  dividas: ReceiptText, simular: Calculator, futuro: TrendingUp, dividir: SplitIcon, reservas: PiggyBank,
+  bens: PieChart, backup: Database,
 };
 export default function Personal() {
   const { user } = useAuth();
@@ -75,6 +85,7 @@ export default function Personal() {
   const balance = summary.data.currentBalance;
   const plan = computePlan(data, balance, false);
   const now = plan.months[0];
+  const monthsOverIncome = plan.months.filter((m) => m.left < 0).length;
   const recent = plan.history.filter((m) => m.spent || m.income);
   const average = recent.length ? recent.reduce((a, m) => a + m.spent, 0) / recent.length / 100 : 0;
   const byAccount = (id?: number | null) => common.accounts.find((a) => Number(a.id) === Number(id));
@@ -92,72 +103,50 @@ export default function Personal() {
     100;
   const cardLimit = common.cards.reduce((v, c) => v + Number(c.temporary_limit ?? c.credit_limit), 0);
   const cardUsage = common.cards.reduce((v, c) => v + Number(c.used_limit ?? 0), 0);
-  const due = expected.filter((t) => t.date <= today);
   const manage = (i: Item) => <Manage item={i} today={today} run={run} />;
   return (
     <div className="personal">
       <div className="pf-title">
-        <div>
-          <Link to="/dashboard">← Visão geral</Link>
-          <h1>Meu planejamento</h1>
-        </div>
-        <Link to="/transactions?tools=import">Conferir extrato</Link>
+        <Link to="/dashboard">← Visão geral</Link>
+        <Link to="/transactions?tools=import"><ListChecks size={16} /> Conferir extrato</Link>
       </div>
       <nav aria-label="Planejamento pessoal">
-        {Object.entries(tabs).map(([key, title]) => (
-          <button key={key} aria-pressed={tab === key} onClick={() => setParams({ area: key })}>
-            {title}
-          </button>
-        ))}
+        {Object.entries(tabs).map(([key, title]) => {
+          const Icon = tabIcons[key as keyof typeof tabIcons];
+          return <button key={key} aria-pressed={tab === key} onClick={() => setParams({ area: key })}>
+            <Icon size={16} />{title}
+          </button>;
+        })}
       </nav>
       <fieldset className="pf-grid" key={tab} disabled={busy}>
         {tab === "visao" && (
           <>
-            <section className="pf-panel pf-hero">
-              <h2>
-                Até {date(plan.until)} · {plan.days} dias
-              </h2>
-              <strong>{brl(plan.free / 100)}</strong>
-              <p>
-                {brl(plan.daily / 100)} por dia · {brl(plan.week / 100)} por até sete dias
-              </p>
-              <p>
-                Saldo de {brl(balance)} menos pendências, compromissos anteriores ao próximo salário e{" "}
-                {brl(plan.held / 100)} em envelopes. Receitas previstas ficam de fora.
-              </p>
-              <Link to="?area=renda">
-                {due.length ? due.length + " recebimento(s) aguardando confirmação" : "Gerenciar recebimentos"}
-              </Link>
-              {!expected.some((t) => t.kind === "salary" && t.date > today) && (
-                <p>Sem salário previsto, o limite vai até o início do próximo mês.</p>
-              )}
-            </section>
+            <div className="pf-wide">
+              <MetricStrip items={[
+                { label: "Entradas e salário previsto", value: brl(now.income / 100), icon: Banknote, tone: "positive" },
+                { label: "Compromissos do mês civil", value: brl(now.spent / 100), icon: Wallet },
+                { label: "Parcelas do mês", value: brl(now.installments / 100), icon: Repeat2 },
+              ]} />
+            </div>
             <section className="pf-panel">
               <h2>Saúde financeira</h2>
-              <p>
-                Compromissos do mês civil {brl(now.spent / 100)} · Entradas e salário previsto{" "}
-                {brl(now.income / 100)}
-              </p>
-              <p>
-                Renda comprometida {now.income ? Math.round((100 * now.spent) / now.income) + "%" : "—"} ·
-                Parcelas {brl(now.installments / 100)}
-              </p>
-              <p>
-                Crédito utilizado {cardLimit ? Math.round((cardUsage / cardLimit) * 100) + "%" : "—"} · Despesas
-                fixas {brl(recurringSpend)}
-              </p>
-              <p>Custo mensal médio nos últimos seis meses com dados {brl(average)}</p>
+              <dl className="health-stats">
+                <div><dt>Renda comprometida</dt><dd className={now.spent > now.income ? "negative" : ""}>{now.income ? Math.round(100 * now.spent / now.income) + "%" : "—"}</dd></div>
+                <div><dt>Crédito utilizado</dt><dd className={cardUsage > cardLimit ? "negative" : ""}>{cardLimit ? Math.round(100 * cardUsage / cardLimit) + "%" : "—"}</dd></div>
+                <div><dt>Despesas fixas</dt><dd>{brl(recurringSpend)}</dd></div>
+                <div><dt>Média mensal · últimos 6 meses</dt><dd>{recent.length ? brl(average) : "—"}</dd></div>
+              </dl>
               {recent.map((m) => (
                 <div className="pf-row" key={m.month}>
                   <span>
                     {date(m.month).slice(3)} · gasto {brl(m.spent / 100)}
                   </span>
-                  <b>{m.saving == null ? "Sem receita" : "Economia " + (100 * m.saving).toFixed(1) + "%"}</b>
+                  <b className={m.saving !== null && m.saving < 0 ? "negative" : ""}>{m.saving == null ? "Sem receita" : "Economia " + (100 * m.saving).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "%"}</b>
                 </div>
               ))}
             </section>
-            <section className="pf-panel">
-              <h2>O que mudou</h2>
+            <section className="pf-panel pf-insights">
+              <h2>Gastos e compromissos</h2>
               {average > 0 && (
                 <p>
                   Os gastos cadastrados deste mês estão{" "}
@@ -176,12 +165,13 @@ export default function Personal() {
                   </p>
                 ))}
               <p>
-                {plan.months.filter((m) => m.left < 0).length} mês(es) com compromissos acima da renda
-                cadastrada nos próximos 12 meses.
+                {monthsOverIncome === 0
+                  ? "Os compromissos ficam dentro da renda cadastrada nos próximos 12 meses."
+                  : `Os compromissos superam a renda cadastrada em ${monthsOverIncome} dos próximos 12 meses.`}
               </p>
               <Link to="?area=futuro">Ver projeção →</Link>
             </section>
-            <section className="pf-panel">
+            <section className="pf-panel pf-shortcuts">
               <h2>Acesso rápido</h2>
               <div className="pf-links">
                 <Link to="?area=simular">Simular compra</Link>

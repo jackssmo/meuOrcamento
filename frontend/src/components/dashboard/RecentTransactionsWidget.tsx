@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowLeftRight, CreditCard, Plus, Pencil } from "lucide-react";
 import { financeToday, formatCurrency, formatDate } from "../../utils/formatters";
-import { DEFAULT_CATEGORY_LABELS } from "../../constants/designSystem";
+import { displayName } from "../../utils/transactionDisplay";
 import { useFinancial } from "../../hooks/useFinancial";
 import type { Transaction } from "../../types/models";
 
@@ -42,8 +42,7 @@ export function RecentTransactionsWidget({
     <div className="recent-rows space-y-2.5">
       {transactions.slice(0, 6).map((t) => {
         const isIncome = t.type === "income";
-        const categoryLabel =
-          DEFAULT_CATEGORY_LABELS[t.category.toLowerCase()] || t.category;
+        const categoryLabel = displayName(t.category);
 
         return (
           <div
@@ -60,7 +59,7 @@ export function RecentTransactionsWidget({
                 {t.card && (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#f4efe6] text-[#4a554e] border border-[#ded7cb]">
                     <CreditCard className="w-3 h-3" />
-                    <span>{t.card === "mercado_pago" ? "Mercado Pago" : t.card}</span>
+                    <span>{t.card}</span>
                   </span>
                 )}
               </div>

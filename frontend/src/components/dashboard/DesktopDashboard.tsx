@@ -5,7 +5,8 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Clock, CheckCircle2, TrendingUp, TrendingDown } from "lucide-react";
 import { BalanceChart, Goals } from "./DashboardPanels";
-import { DEFAULT_CATEGORY_LABELS, SYSTEM_CATEGORY_COLORS } from "../../constants/designSystem";
+import { displayName } from "../../utils/transactionDisplay";
+import { SYSTEM_CATEGORY_COLORS } from "../../constants/designSystem";
 import { formatCurrency } from "../../utils/formatters";
 import type { FinancialSummary } from "../../types/models";
 import type { DailyRow } from "../../types/models";
@@ -51,7 +52,7 @@ function Categories({ totals, expense }: { totals: Record<string, number>; expen
                   </svg>
                 </span>
                 <div>
-                  <div><strong>{DEFAULT_CATEGORY_LABELS[name] ?? name}</strong><b>{formatCurrency(value)}</b></div>
+                  <div><strong>{displayName(name)}</strong><b>{formatCurrency(value)}</b></div>
                   <div><progress value={ratio} max="100" aria-label={name} /><small>{Math.round(ratio)}%</small></div>
                 </div>
               </li>
@@ -97,7 +98,7 @@ export function DesktopDashboard({ summary, categories, daily, annual, recent, c
           <Link to="/transactions?status=pending">Ver pendências <ArrowRight size={15} /></Link></>
           : <><CheckCircle2 size={17} /> Nenhuma despesa pendente neste mês.</>}
       </div>
-      <PersonalPanels device="desktop" balance={summary.currentBalance} panels={{
+      <PersonalPanels device="desktop" panels={{
         Lembretes:<ReminderNotice/>,
         Análise:<div className="desk-analysis">
           <Categories totals={categories} expense={summary.totalExpense} />
